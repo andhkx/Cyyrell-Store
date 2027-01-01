@@ -22,6 +22,7 @@ Toko digital single-product-page untuk kode aktivasi **Jester Project** (Role & 
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `SUPABASE_JWKS_URL`
+   - `ADMIN_USERNAME` (default lokal: `cytou`)
    - `ADMIN_PASSWORD`
    - `ADMIN_SESSION_SECRET` (32 byte hex acak)
 3. Terapkan migrasi database ke project Supabase:
@@ -34,12 +35,19 @@ Toko digital single-product-page untuk kode aktivasi **Jester Project** (Role & 
 6. Upload gambar QRIS asli di **Panel Admin → Pengaturan → Upload QRIS Baru** (gambar bawaan `/assets/qris.png` hanya placeholder).
 7. Upload stok kode di **Panel Admin → Stok Kode → Import Kode**.
 
-## Deploy
+## Deploy ke Cloudflare Workers (OpenNext)
 
-- Deploy ke Vercel, set env yang sama di Project Settings.
-- `ADMIN_SESSION_SECRET` dan `ADMIN_PASSWORD` wajib kuat; jangan commit `.env.local`.
+Project sudah dikonfigurasi dengan `@opennextjs/cloudflare` + `wrangler.jsonc` (worker `cyyrellstore`).
+
+- Build command (Workers Builds): `npx opennextjs-cloudflare build`
+- Deploy command (Workers Builds): `npx wrangler deploy`
+- Build env vars yang wajib ada: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`.
+- Runtime Worker secrets wajib diset (binding yang sama) lewat dashboard **Workers → cyyrellstore → Settings → Variables and Secrets** atau `wrangler secret put`.
+- Deploy manual dari lokal: `npm run cf:build && npm run cf:deploy` (butuh login wrangler).
+- Preview lokal Cloudflare: `npm run cf:preview`.
 - Cookie admin otomatis `Secure` saat `NODE_ENV=production` (HTTPS).
 - Realtime memakai Supabase Realtime broadcast (tanpa policy tabel), dengan polling fallback.
+- `ADMIN_SESSION_SECRET` dan `ADMIN_PASSWORD` wajib kuat; jangan commit `.env.local`.
 
 ## Struktur Singkat
 

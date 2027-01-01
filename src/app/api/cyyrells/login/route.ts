@@ -32,14 +32,18 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json().catch(() => null);
+    const username = String(body?.username ?? "").trim();
     const password = String(body?.password ?? "");
-    const expected = process.env.ADMIN_PASSWORD;
+    const expectedUser = process.env.ADMIN_USERNAME;
+    const expectedPass = process.env.ADMIN_PASSWORD;
 
-    if (!expected) {
+    if (!expectedUser || !expectedPass) {
       return NextResponse.json({ ok: false, error: "ADMIN_NOT_CONFIGURED" }, { status: 500 });
     }
 
-    const ok = password.length > 0 && timingSafeEqualStr(password, expected);
+    const userOk = username.length > 0 && timingSafeEqualStr(username, expectedUser);
+    const passOk = password.length > 0 && timingSafeEqualStr(password, expectedPass);
+    const ok = userOk && passOk;
     if (!ok) {
       if (!rec || rec.until <= now) attempts.set(ip, { count: 1, until: now + WINDOW_MS });
       else rec.count += 1;

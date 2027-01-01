@@ -6,6 +6,7 @@ import HeartOutlineLoader from "@/components/HeartOutlineLoader";
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -13,21 +14,21 @@ export default function AdminLoginPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!password || loading) return;
+    if (!username.trim() || !password || loading) return;
     setLoading(true);
     setError("");
     try {
       const res = await fetch("/api/cyyrells/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ username: username.trim(), password }),
       });
       const json = await res.json();
       if (!json.ok) {
         if (json.error === "TOO_MANY_ATTEMPTS") {
           setError(`Terlalu banyak percobaan. Coba lagi dalam ${json.retry_in ?? 60} detik.`);
         } else if (json.error === "INVALID_PASSWORD") {
-          setError("Password salah. Coba lagi.");
+          setError("Username atau password salah. Coba lagi.");
         } else {
           setError("Login gagal. Coba lagi.");
         }
@@ -50,10 +51,28 @@ export default function AdminLoginPage() {
         </div>
         <h1 className="mt-4 text-center text-xl font-extrabold text-ink">CyyRells Admin</h1>
         <p className="mt-1 text-center text-xs leading-5 text-muted">
-          Masuk dengan password admin untuk mengelola pesanan, stok kode, dan Live Chat.
+          Masuk dengan username & password admin untuk mengelola pesanan, stok kode, dan Live Chat.
         </p>
 
         <form onSubmit={submit} className="mt-5 space-y-3">
+          <div>
+            <label htmlFor="admin-username" className="mb-1.5 block text-xs font-bold text-ink">
+              Username Admin
+            </label>
+            <input
+              id="admin-username"
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoFocus
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Username"
+              className="field"
+            />
+          </div>
           <div>
             <label htmlFor="admin-password" className="mb-1.5 block text-xs font-bold text-ink">
               Password Admin
@@ -63,7 +82,6 @@ export default function AdminLoginPage() {
                 id="admin-password"
                 type={show ? "text" : "password"}
                 autoComplete="current-password"
-                autoFocus
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
@@ -88,7 +106,7 @@ export default function AdminLoginPage() {
 
           <button
             type="submit"
-            disabled={loading || !password}
+            disabled={loading || !username.trim() || !password}
             className="btn-pink flex w-full items-center justify-center gap-2 py-3 text-sm"
           >
             {loading ? <HeartOutlineLoader size={20} /> : <ShieldCheck size={16} />}
