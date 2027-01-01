@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   title: "Cyyrell Store — Kode Aktivasi Jester Project",
   description:
     "Toko digital kode aktivasi Jester Project: Role Premium, Reseller, Co Admin, Admin, Super Admin, dan Global Sender. Verifikasi cepat via QRIS.",
-  metadataBase: new URL("https://cyyrell-store.vercel.app"),
+  metadataBase: new URL("https://cyyrell.web.id"),
   openGraph: {
     title: "Cyyrell Store",
     description: "Kode aktivasi Jester Project — verifikasi cepat via QRIS.",
