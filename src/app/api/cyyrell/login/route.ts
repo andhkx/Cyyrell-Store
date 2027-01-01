@@ -5,52 +5,60 @@ import {
   createSessionToken,
   timingSafeEqualStr,
 } from "@/lib/admin";
+import { clientIp, rateLimit, sha256Hex, verifyTurnstile } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
-// Simple in-memory rate limit per IP (best-effort on serverless instances).
-const attempts = new Map<string, { count: number; until: number }>();
-const WINDOW_MS = 10 * 60 * 1000;
-const MAX_ATTEMPTS = 8;
-
-function clientIp(req: Request): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return req.headers.get("x-real-ip") || "local";
+function loginLimited(retryIn: number) {
+  const wait = Math.max(1, retryIn);
+  return NextResponse.json(
+    { ok: false, error: "TOO_MANY_ATTEMPTS", retry_in: wait },
+    { status: 429, headers: { "Retry-After": String(wait) } },
+  );
 }
 
 export async function POST(req: Request) {
   try {
     const ip = clientIp(req);
-    const now = Date.now();
-    const rec = attempts.get(ip);
-    if (rec && rec.until > now && rec.count >= MAX_ATTEMPTS) {
-      return NextResponse.json(
-        { ok: false, error: "TOO_MANY_ATTEMPTS", retry_in: Math.ceil((rec.until - now) / 1000) },
-        { status: 429 },
-      );
-    }
+
+    // Rate limit terpusat di DB: tahan brute force lintas IP/isolate.
+    const ipLimit = await rateLimit(`admin-login:ip:${ip}`, 20, 600);
+    if (!ipLimit.ok) return loginLimited(ipLimit.retryAfter);
 
     const body = await req.json().catch(() => null);
-    const username = String(body?.username ?? "").trim();
-    const password = String(body?.password ?? "");
+    const username = String(body?.username ?? "").trim().slice(0, 80);
+    const password = String(body?.password ?? "").slice(0, 200);
+
+    if (username) {
+      const userLimit = await rateLimit(`admin-login:user:${username.toLowerCase()}`, 12, 600);
+      if (!userLimit.ok) return loginLimited(userLimit.retryAfter);
+    }
+
+    const human = await verifyTurnstile(body?.turnstileToken, ip);
+    if (!human) return NextResponse.json({ ok: false, error: "TURNSTILE_FAILED" }, { status: 400 });
+
     const expectedUser = process.env.ADMIN_USERNAME;
     const expectedPass = process.env.ADMIN_PASSWORD;
-
     if (!expectedUser || !expectedPass) {
       return NextResponse.json({ ok: false, error: "ADMIN_NOT_CONFIGURED" }, { status: 500 });
     }
 
-    const userOk = username.length > 0 && timingSafeEqualStr(username, expectedUser);
-    const passOk = password.length > 0 && timingSafeEqualStr(password, expectedPass);
-    const ok = userOk && passOk;
+    // Hash dulu supaya perbandingan selalu panjang sama (tidak bocor panjang password).
+    const [uHash, euHash, pHash, epHash] = await Promise.all([
+      sha256Hex(username),
+      sha256Hex(expectedUser),
+      sha256Hex(password),
+      sha256Hex(expectedPass),
+    ]);
+    const ok =
+      username.length > 0 &&
+      password.length > 0 &&
+      timingSafeEqualStr(uHash, euHash) &&
+      timingSafeEqualStr(pHash, epHash);
     if (!ok) {
-      if (!rec || rec.until <= now) attempts.set(ip, { count: 1, until: now + WINDOW_MS });
-      else rec.count += 1;
       return NextResponse.json({ ok: false, error: "INVALID_PASSWORD" }, { status: 401 });
     }
 
-    attempts.delete(ip);
     const token = await createSessionToken();
     const res = NextResponse.json({ ok: true });
     res.cookies.set(ADMIN_COOKIE, token, {

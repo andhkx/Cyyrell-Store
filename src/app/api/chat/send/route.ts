@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { broadcast, EVENT_ADMIN, TOPIC_ADMIN } from "@/lib/realtime";
+import { clientIp, rateLimit, tooManyRequests } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
 /** POST /api/chat/send { token, message, buyer_name?, buyer_email?, invoice_code? } */
 export async function POST(req: Request) {
   try {
+    const limit = await rateLimit(`chat-send:${clientIp(req)}`, 20, 60);
+    if (!limit.ok) return tooManyRequests(limit.retryAfter);
+
     const body = await req.json().catch(() => null);
     const token = String(body?.token ?? "").trim();
     const message = String(body?.message ?? "").trim();

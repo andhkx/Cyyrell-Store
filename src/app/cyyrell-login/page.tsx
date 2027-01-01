@@ -1,14 +1,18 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, LockKeyhole, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import HeartOutlineLoader from "@/components/HeartOutlineLoader";
+import TurnstileWidget from "@/components/TurnstileWidget";
 
 export default function AdminLoginPage() {
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileKey, setTurnstileKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -21,7 +25,7 @@ export default function AdminLoginPage() {
       const res = await fetch("/api/cyyrell/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.trim(), password }),
+        body: JSON.stringify({ username: username.trim(), password, turnstileToken }),
       });
       const json = await res.json();
       if (!json.ok) {
@@ -32,6 +36,8 @@ export default function AdminLoginPage() {
         } else {
           setError("Login gagal. Coba lagi.");
         }
+        setTurnstileToken("");
+        setTurnstileKey((k) => k + 1);
         return;
       }
       router.replace("/cyyrell");
@@ -46,8 +52,9 @@ export default function AdminLoginPage() {
   return (
     <main className="grid min-h-dvh place-items-center px-4 py-10">
       <div className="card reveal w-full max-w-sm p-6">
-        <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-line bg-surface text-accent">
-          <LockKeyhole size={24} />
+        <div className="mx-auto grid h-14 w-14 place-items-center overflow-hidden rounded-2xl border border-line bg-surface">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/assets/icon-192.png" alt="Cyyrell Store" className="h-full w-full object-cover" />
         </div>
         <h1 className="mt-4 text-center text-xl font-extrabold text-ink">Cyyrell Admin</h1>
         <p className="mt-1 text-center text-xs leading-5 text-muted">
@@ -98,6 +105,8 @@ export default function AdminLoginPage() {
             </div>
           </div>
 
+          <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
+
           {error ? (
             <p className="rounded-xl border border-[#e68bbe] bg-[#ffe3ef] px-3 py-2 text-xs font-semibold text-[#8a2545]">
               {error}
@@ -117,6 +126,12 @@ export default function AdminLoginPage() {
         <p className="mt-4 text-center text-[11px] text-muted">
           Halaman ini khusus admin. Pembeli tidak perlu login.
         </p>
+        <Link
+          href="/pasang?app=admin"
+          className="mt-3 flex items-center justify-center gap-1.5 text-[11px] font-bold text-accent hover:underline"
+        >
+          Pasang aplikasi admin di layar utama
+        </Link>
       </div>
     </main>
   );

@@ -37,8 +37,8 @@ export async function notifyUser(title: string, body: string, url = "/", tag?: s
       const reg = await ensureServiceWorker();
       const opts: NotificationOptions = {
         body,
-        icon: "/assets/Jester Project.png",
-        badge: "/assets/Jester Project.png",
+        icon: "/assets/icon-192.png",
+        badge: "/assets/icon-192.png",
         tag: tag ?? title,
         data: { url },
       };
@@ -60,7 +60,7 @@ export async function fireNotification(title: string, body: string, url = "/", t
     const reg = await ensureServiceWorker();
     const opts: NotificationOptions = {
       body,
-      icon: "/assets/Jester Project.png",
+      icon: "/assets/icon-192.png",
       tag: tag ?? title,
       data: { url },
     };

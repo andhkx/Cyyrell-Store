@@ -7,6 +7,9 @@ export default function SettingsTab({ refreshKey: _refreshKey }: { refreshKey: n
   const [merchantName, setMerchantName] = useState("Cyyrell Store");
   const [announcement, setAnnouncement] = useState("");
   const [qrisUrl, setQrisUrl] = useState("/assets/qris.png");
+  const [paymentMethod, setPaymentMethod] = useState<"dana" | "qris">("dana");
+  const [danaNumber, setDanaNumber] = useState("085640430654");
+  const [danaHolder, setDanaHolder] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -25,6 +28,9 @@ export default function SettingsTab({ refreshKey: _refreshKey }: { refreshKey: n
           setMerchantName(s.qris_merchant_name ?? "Cyyrell Store");
           setAnnouncement(s.announcement ?? "");
           setQrisUrl(s.qris_image_url ?? "/assets/qris.png");
+          setPaymentMethod(s.payment_method === "qris" ? "qris" : "dana");
+          setDanaNumber(s.dana_number || "085640430654");
+          setDanaHolder(s.dana_holder_name ?? "");
         }
       } catch {
         // ignore
@@ -41,6 +47,11 @@ export default function SettingsTab({ refreshKey: _refreshKey }: { refreshKey: n
       setMessage("Nama toko wajib diisi.");
       return;
     }
+    if (paymentMethod === "dana" && !danaNumber.trim()) {
+      setIsError(true);
+      setMessage("Nomor DANA wajib diisi saat metode Transfer Dana aktif.");
+      return;
+    }
     setSaving(true);
     setMessage("");
     try {
@@ -51,6 +62,9 @@ export default function SettingsTab({ refreshKey: _refreshKey }: { refreshKey: n
           store_name: storeName,
           qris_merchant_name: merchantName,
           announcement,
+          payment_method: paymentMethod,
+          dana_number: danaNumber.trim(),
+          dana_holder_name: danaHolder.trim(),
         }),
       });
       const json = await res.json();
@@ -128,6 +142,62 @@ export default function SettingsTab({ refreshKey: _refreshKey }: { refreshKey: n
             <label className="mb-1 block text-xs font-bold text-ink">Nama Merchant QRIS</label>
             <input value={merchantName} onChange={(e) => setMerchantName(e.target.value)} className="field" maxLength={80} />
           </div>
+          <div className="space-y-2.5 rounded-2xl border border-line bg-surface-soft p-3">
+            <p className="text-xs font-bold text-ink">Metode Pembayaran Aktif</p>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: "dana", label: "Transfer Dana" },
+                  { id: "qris", label: "QRIS" },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setPaymentMethod(m.id)}
+                  className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    paymentMethod === m.id
+                      ? "border-accent bg-accent text-white shadow-pink"
+                      : "border-line bg-surface text-muted hover:text-ink"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            {paymentMethod === "dana" ? (
+              <>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-ink">Nomor DANA</label>
+                  <input
+                    value={danaNumber}
+                    onChange={(e) => setDanaNumber(e.target.value)}
+                    inputMode="tel"
+                    className="field font-mono"
+                    maxLength={30}
+                    placeholder="085640430654"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-ink">Nama Pemilik DANA (opsional)</label>
+                  <input
+                    value={danaHolder}
+                    onChange={(e) => setDanaHolder(e.target.value)}
+                    className="field"
+                    maxLength={80}
+                    placeholder="Kosongkan jika belum diisi"
+                  />
+                </div>
+                <p className="text-[11px] leading-5 text-muted">
+                  Semua pembeli diarahkan transfer ke nomor DANA ini sampai metode QRIS diaktifkan kembali.
+                </p>
+              </>
+            ) : (
+              <p className="text-[11px] leading-5 text-muted">
+                Pembeli akan melihat QRIS yang diunggah di bawah. Hanya aktifkan QRIS jika gambar QRIS sudah siap.
+              </p>
+            )}
+          </div>
           <div>
             <label className="mb-1 block text-xs font-bold text-ink">Pengumuman (opsional)</label>
             <textarea
@@ -158,7 +228,7 @@ export default function SettingsTab({ refreshKey: _refreshKey }: { refreshKey: n
 
       <div className="card p-5">
         <h2 className="text-base font-extrabold text-ink">Gambar QRIS</h2>
-        <p className="mt-0.5 text-xs text-muted">Ganti gambar QRIS statis yang tampil di invoice pembeli.</p>
+        <p className="mt-0.5 text-xs text-muted">Gambar QRIS statis yang tampil di invoice pembeli saat metode QRIS aktif.</p>
         <div className="mt-4 flex flex-col items-center gap-3">
           <div className="w-full max-w-[240px] overflow-hidden rounded-2xl border border-line bg-white p-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}

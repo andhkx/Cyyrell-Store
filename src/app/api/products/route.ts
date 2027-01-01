@@ -15,7 +15,10 @@ export async function GET() {
         .eq("is_active", true)
         .order("sort_order"),
       db.from("product_codes").select("product_id").eq("status", "AVAILABLE"),
-      db.from("settings").select("key,value").in("key", ["store_name", "announcement", "qris_merchant_name"]),
+      db
+        .from("settings")
+        .select("key,value")
+        .in("key", ["store_name", "announcement", "qris_merchant_name", "payment_method", "dana_number", "dana_holder_name"]),
     ]);
     if (cats.error) throw cats.error;
     if (prods.error) throw prods.error;

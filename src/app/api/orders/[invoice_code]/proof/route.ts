@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { broadcast, EVENT_ADMIN, EVENT_ORDER, topicOrder, TOPIC_ADMIN } from "@/lib/realtime";
+import { clientIp, rateLimit, sniffImageType, tooManyRequests } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,10 @@ const ALLOWED = ["image/png", "image/jpeg", "image/webp"];
 
 export async function POST(req: Request, ctx: { params: Promise<{ invoice_code: string }> }) {
   try {
+    const ip = clientIp(req);
+    const limit = await rateLimit(`proof:${ip}`, 15, 600);
+    if (!limit.ok) return tooManyRequests(limit.retryAfter);
+
     const { invoice_code } = await ctx.params;
     const code = decodeURIComponent(invoice_code).trim().toUpperCase();
     const db = supabaseAdmin();
@@ -30,9 +35,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ invoice_code: 
     if (file.size <= 0 || file.size > MAX)
       return NextResponse.json({ ok: false, error: "FILE_TOO_LARGE" }, { status: 413 });
 
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (sniffImageType(bytes) !== file.type)
+      return NextResponse.json({ ok: false, error: "MIME_NOT_ALLOWED" }, { status: 415 });
+
     const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
     const path = `${order.id}/${Date.now()}.${ext}`;
-    const bytes = new Uint8Array(await file.arrayBuffer());
     const { error: upErr } = await db.storage
       .from("payment-proofs")
       .upload(path, bytes, { contentType: file.type, upsert: false });

@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { clientIp, rateLimit, tooManyRequests } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ invoice_code: string }> }) {
   try {
+    const ip = clientIp(_req);
+    const limit = await rateLimit(`order-get:${ip}`, 120, 300);
+    if (!limit.ok) return tooManyRequests(limit.retryAfter);
+
     const { invoice_code } = await ctx.params;
     const code = decodeURIComponent(invoice_code).trim().toUpperCase();
     const db = supabaseAdmin();
@@ -12,7 +17,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ invoice_code: 
     const { data: order } = await db
       .from("orders")
       .select(
-        "id,invoice_code,product_id,buyer_email,qty,base_amount,unique_code,total_amount,status,proof_url,admin_note,paid_at,expires_at,created_at",
+        "id,invoice_code,product_id,buyer_email,qty,base_amount,unique_code,total_amount,status,payment_method,proof_url,admin_note,paid_at,expires_at,created_at",
       )
       .eq("invoice_code", code)
       .maybeSingle();
@@ -27,7 +32,14 @@ export async function GET(_req: Request, ctx: { params: Promise<{ invoice_code: 
     const { data: settingsRows } = await db
       .from("settings")
       .select("key,value")
-      .in("key", ["qris_image_url", "qris_merchant_name", "store_name"]);
+      .in("key", [
+        "qris_image_url",
+        "qris_merchant_name",
+        "store_name",
+        "payment_method",
+        "dana_number",
+        "dana_holder_name",
+      ]);
     const settings: Record<string, string> = {};
     for (const s of settingsRows ?? []) settings[s.key] = s.value;
 
@@ -69,6 +81,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ invoice_code: 
       unique_code: order.unique_code,
       total_amount: order.total_amount,
       status,
+      payment_method: (order.payment_method as string | null) || "dana",
       admin_note: order.admin_note,
       has_proof: !!order.proof_url,
       proof_preview_url: proofPreviewUrl,

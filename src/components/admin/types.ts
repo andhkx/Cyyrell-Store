@@ -97,5 +97,5 @@ export const BADGE_OPTIONS = [
   "/assets/admin.webp",
   "/assets/superadmin.webp",
   "/assets/global-sender.png",
-  "/assets/Jester Project.png",
+  "/assets/icon-192.png",
 ];

@@ -26,7 +26,7 @@ export default function SyaratPage() {
         <section>
           <h2 className="font-extrabold">2. Pembayaran</h2>
           <p className="text-muted">
-            Pembayaran dilakukan via QRIS dengan nominal yang tertera di invoice. Bukti pembayaran wajib diunggah maksimal 3MB (PNG/JPG/WEBP). Verifikasi dilakukan manual oleh admin.
+            Pembayaran dilakukan melalui Transfer Dana (atau QRIS jika metode QRIS sedang aktif) dengan nominal yang tertera di invoice. Bukti pembayaran wajib diunggah maksimal 3MB (PNG/JPG/WEBP). Verifikasi dilakukan manual oleh admin.
           </p>
         </section>
         <section>

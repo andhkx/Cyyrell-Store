@@ -1,18 +1,26 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
+import { ensureServiceWorker } from "@/lib/notify";
 
 type PromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
-export default function InstallAppButton({ compact = false }: { compact?: boolean }) {
+export default function InstallAppButton({
+  compact = false,
+  app = "store",
+}: {
+  compact?: boolean;
+  app?: "store" | "admin";
+}) {
   const [promptEvent, setPromptEvent] = useState<PromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    ensureServiceWorker();
     if (window.matchMedia("(display-mode: standalone)").matches) setInstalled(true);
     const onPrompt = (e: Event) => {
       e.preventDefault();
@@ -44,12 +52,9 @@ export default function InstallAppButton({ compact = false }: { compact?: boolea
       setPromptEvent(null);
       return;
     }
-    const ua = navigator.userAgent.toLowerCase();
-    if (/iphone|ipad|ipod/.test(ua)) {
-      window.alert('Di Safari: tap tombol Share lalu pilih "Tambahkan ke Layar Utama".');
-    } else {
-      window.alert('Buka menu browser (⋮) lalu pilih "Pasang aplikasi" / "Tambahkan ke layar utama".');
-    }
+    // Browser tidak memberi prompt otomatis (mis. iOS / browser dalam aplikasi):
+    // arahkan ke halaman panduan + link pasang.
+    window.location.assign(`/pasang?app=${app}`);
   };
 
   return (

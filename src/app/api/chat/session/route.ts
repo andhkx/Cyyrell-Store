@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { clientIp, rateLimit, tooManyRequests } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
 /** Body: { token, buyer_name?, buyer_email?, invoice_code? } — creates or updates the chat room for this browser token. */
 export async function POST(req: Request) {
   try {
+    const limit = await rateLimit(`chat-session:${clientIp(req)}`, 30, 300);
+    if (!limit.ok) return tooManyRequests(limit.retryAfter);
+
     const body = await req.json().catch(() => null);
     const token = String(body?.token ?? "").trim();
     if (token.length < 16 || token.length > 80)

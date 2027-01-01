@@ -4,7 +4,15 @@ import { broadcast, EVENT_STORE, TOPIC_STORE } from "@/lib/realtime";
 
 export const dynamic = "force-dynamic";
 
-const EDITABLE = ["store_name", "qris_merchant_name", "announcement", "qris_image_url"];
+const EDITABLE = [
+  "store_name",
+  "qris_merchant_name",
+  "announcement",
+  "qris_image_url",
+  "payment_method",
+  "dana_number",
+  "dana_holder_name",
+];
 
 export async function GET() {
   try {
@@ -36,6 +44,8 @@ export async function PUT(req: Request) {
     if (!rows.length) return NextResponse.json({ ok: false, error: "NOTHING_TO_UPDATE" }, { status: 400 });
     if (rows.some((r) => r.key === "store_name" && !r.value))
       return NextResponse.json({ ok: false, error: "STORE_NAME_REQUIRED" }, { status: 400 });
+    if (rows.some((r) => r.key === "payment_method" && !["dana", "qris"].includes(r.value)))
+      return NextResponse.json({ ok: false, error: "INVALID_PAYMENT_METHOD" }, { status: 400 });
 
     const db = supabaseAdmin();
     const { error } = await db.from("settings").upsert(rows, { onConflict: "key" });

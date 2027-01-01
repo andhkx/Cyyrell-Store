@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { clientIp, rateLimit, tooManyRequests } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
 /** GET /api/chat/messages?token=... — buyer polls room messages; marks admin messages read. */
 export async function GET(req: Request) {
   try {
+    const limit = await rateLimit(`chat-read:${clientIp(req)}`, 240, 300);
+    if (!limit.ok) return tooManyRequests(limit.retryAfter);
+
     const token = (new URL(req.url).searchParams.get("token") ?? "").trim();
     if (!token) return NextResponse.json({ ok: true, messages: [], unread: 0 });
 

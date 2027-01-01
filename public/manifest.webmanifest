@@ -1,7 +1,7 @@
 {
   "name": "Cyyrell Store — Kode Aktivasi Jester Project",
   "short_name": "Cyyrell Store",
-  "description": "Toko digital kode aktivasi Jester Project: Role & Global Sender. Verifikasi cepat via QRIS.",
+  "description": "Toko digital kode aktivasi Jester Project: Role & Global Sender. Pembayaran Transfer Dana / QRIS, verifikasi cepat.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

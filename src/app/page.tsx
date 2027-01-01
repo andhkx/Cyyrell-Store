@@ -16,10 +16,13 @@ import {
   ShoppingBag,
   Sparkles,
   Star,
+  Wallet,
   X,
   Zap,
 } from "lucide-react";
 import { rupiah, isEmail } from "@/lib/format";
+import { SITE_URL } from "@/lib/site";
+import TurnstileWidget from "@/components/TurnstileWidget";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { EVENT_STORE, TOPIC_STORE } from "@/lib/realtime";
 import InstallAppButton from "@/components/InstallAppButton";
@@ -36,7 +39,14 @@ type Product = {
   sort_order: number;
   stock: number;
 };
-type Settings = { store_name?: string; announcement?: string; qris_merchant_name?: string };
+type Settings = {
+  store_name?: string;
+  announcement?: string;
+  qris_merchant_name?: string;
+  payment_method?: string;
+  dana_number?: string;
+  dana_holder_name?: string;
+};
 type Variant = Product & { days: number | null };
 type DisplayItem = {
   key: string;
@@ -159,6 +169,8 @@ export default function HomePage() {
   const [qty, setQty] = useState(1);
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileKey, setTurnstileKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async (silent = false) => {
@@ -250,7 +262,7 @@ export default function HomePage() {
         display: items.map((p) => ({
           key: `p-${p.id}`,
           title: p.name,
-          image: p.badge_image || "/assets/Jester Project.png",
+          image: p.badge_image || "/assets/icon-192.png",
           note: p.note,
           variants: [{ ...p, days: null }],
           isGroup: false,
@@ -336,7 +348,12 @@ export default function HomePage() {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ product_id: selectedVariant.id, buyer_email: cleanEmail, qty }),
+        body: JSON.stringify({
+          product_id: selectedVariant.id,
+          buyer_email: cleanEmail,
+          qty,
+          turnstileToken,
+        }),
       });
       const json = await res.json();
       if (!json.ok) {
@@ -347,6 +364,8 @@ export default function HomePage() {
           PRODUCT_NOT_FOUND: "Produk tidak tersedia.",
         };
         setError(map[json.error] ?? "Gagal membuat pesanan. Coba lagi.");
+        setTurnstileToken("");
+        setTurnstileKey((k) => k + 1);
         return;
       }
       localStorage.setItem("cyy_buyer_email", cleanEmail);
@@ -420,9 +439,15 @@ export default function HomePage() {
 
   const storeName = settings.store_name || "Cyyrell Store";
   const maxQty = selectedVariant ? Math.max(1, Math.min(20, selectedVariant.stock)) : 1;
+  const paymentMethod = settings.payment_method === "qris" ? "qris" : "dana";
+  const danaNumber = settings.dana_number || "085640430654";
+  const payLabel = paymentMethod === "dana" ? "Transfer Dana" : "QRIS";
 
-  const trustItems = [
-    { icon: <ShieldCheck size={14} />, text: "Pembayaran resmi via QRIS" },
+  const trustItems: Array<{ icon: React.ReactNode; text: string }> = [
+    { icon: <ShieldCheck size={14} />, text: `Pembayaran resmi via ${payLabel}` },
+    ...(paymentMethod === "dana" && danaNumber
+      ? [{ icon: <Wallet size={14} />, text: `Transfer DANA ${danaNumber}` }]
+      : []),
     { icon: <ReceiptText size={14} />, text: "Invoice & kode tercatat aman" },
     { icon: <BadgeCheck size={14} />, text: "ACC manual oleh admin" },
     { icon: <Lock size={14} />, text: "Data pembeli tidak dibagikan" },
@@ -430,14 +455,75 @@ export default function HomePage() {
     { icon: <Sparkles size={14} />, text: "Kode original & bisa dilacak" },
   ];
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": `${SITE_URL}/#organization`,
+        name: storeName,
+        url: SITE_URL,
+        logo: `${SITE_URL}/assets/icon-512.png`,
+      },
+      {
+        "@type": "WebSite",
+        "@id": `${SITE_URL}/#website`,
+        url: SITE_URL,
+        name: storeName,
+        description:
+          "Toko kode redeem Jester Project: Role Premium, Reseller, Co Admin, Admin, Super Admin, dan Global Sender.",
+        inLanguage: "id-ID",
+        publisher: { "@id": `${SITE_URL}/#organization` },
+      },
+      {
+        "@type": "FAQPage",
+        mainEntity: [
+          {
+            "@type": "Question",
+            name: "Apa itu kode redeem Jester Project?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "Kode redeem Jester Project adalah kode aktivasi untuk membuka Role Premium, Reseller, Co Admin, Admin, Super Admin, atau layanan Global Sender di Jester Project.",
+            },
+          },
+          {
+            "@type": "Question",
+            name: "Di mana beli kode Jester Project yang aman?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "Di Cyyrell Store. Pilih produk, buat invoice, transfer sesuai nominal, unggah bukti, lalu kode tampil setelah admin ACC.",
+            },
+          },
+          {
+            "@type": "Question",
+            name: "Metode pembayaran apa yang tersedia?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "Saat ini pembayaran melalui Transfer Dana. Metode QRIS akan diaktifkan kembali setelah tersedia.",
+            },
+          },
+          {
+            "@type": "Question",
+            name: "Apakah ada kode Jester Project untuk Global Sender?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "Ada. Pilih durasi 1, 3, 5, 7, 10, 14, atau 21 hari sesuai stok yang tersedia.",
+            },
+          },
+        ],
+      },
+    ],
+  };
+
   return (
     <main className="mx-auto min-h-dvh w-full max-w-6xl px-4 pb-24 pt-5 md:px-8">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       {/* Header */}
       <header className="reveal flex items-center justify-between gap-2">
         <Link href="/" className="flex min-w-0 items-center gap-2.5">
           <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-2xl border border-line bg-surface-soft">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/assets/Jester Project.png" alt="Jester Project" className="h-full w-full object-cover" />
+            <img src="/assets/icon-192.png" alt="Cyyrell Store" className="h-full w-full object-cover" />
           </span>
           <span className="min-w-0 leading-tight">
             <span className="block truncate text-base font-extrabold tracking-tight text-ink">{storeName}</span>
@@ -456,24 +542,22 @@ export default function HomePage() {
         style={{ animationDelay: "60ms" }}
       >
         <div className="hero-gradient h-1.5 w-full" />
-        <div className="relative">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/assets/banner.jpg" alt="Jester Project" className="h-44 w-full object-cover sm:h-60 md:h-72" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#4a2338cc] via-[#4a233855] to-transparent" />
-          <span className="float-soft absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-surface-soft/90 text-accent shadow-pink">
-            <Sparkles size={16} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/banner.jpg"
+          alt="Cyyrell Store — Kode Aktivasi Jester Project"
+          className="aspect-[2000/823] h-auto w-full object-cover"
+        />
+        <div className="p-4 sm:p-6 md:p-7">
+          <span className="pulse-glow inline-flex items-center gap-1.5 rounded-full bg-surface-soft px-3 py-1 text-[11px] font-bold text-accent">
+            <Sparkles size={12} /> Verifikasi Cepat via {payLabel}
           </span>
-          <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6 md:p-8">
-            <span className="pulse-glow inline-flex items-center gap-1.5 rounded-full bg-surface-soft/90 px-3 py-1 text-[11px] font-bold text-accent">
-              <Sparkles size={12} /> Verifikasi Cepat via QRIS
-            </span>
-            <h1 className="mt-2 max-w-xl text-2xl font-extrabold leading-tight text-white drop-shadow sm:text-3xl md:text-4xl">
-              Upgrade Role & Global Sender <span className="text-[#f9cee7]">Jester Project</span>
-            </h1>
-            <p className="mt-1.5 max-w-lg text-xs leading-5 text-white/85 sm:text-sm">
-              Pilih produk, bayar via QRIS, kirim bukti. Kode aktivasi langsung tampil di invoice setelah admin ACC.
-            </p>
-          </div>
+          <h1 className="mt-2 max-w-xl text-2xl font-extrabold leading-tight text-ink sm:text-3xl md:text-4xl">
+            Upgrade Role & Global Sender <span className="text-accent">Jester Project</span>
+          </h1>
+          <p className="mt-1.5 max-w-lg text-xs leading-5 text-muted sm:text-sm">
+            Pilih produk, bayar via {payLabel}, kirim bukti. Kode aktivasi langsung tampil di invoice setelah admin ACC.
+          </p>
         </div>
       </section>
 
@@ -593,6 +677,59 @@ export default function HomePage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Info & FAQ untuk SEO */}
+      <section className="reveal mt-10 rounded-3xl border border-line bg-surface/85 p-5 sm:p-6">
+        <h2 className="text-base font-extrabold text-ink sm:text-lg">
+          Kode Redeem Jester Project, Role & Global Sender
+        </h2>
+        <p className="mt-1.5 text-xs leading-6 text-muted sm:text-sm">
+          Cyyrell Store menjual kode aktivasi Jester Project untuk Role Premium, Reseller, Co Admin, Admin, Super Admin,
+          dan Global Sender. Cocok buat kamu yang mencari kode Jester, kode redeem Jester, Role Jester Project,
+          hingga layanan terkait Jester Project dan APK Bug WA dengan proses jelas dan verifikasi admin.
+        </p>
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+          {[
+            {
+              q: "Apa itu kode redeem Jester Project?",
+              a: "Kode aktivasi untuk membuka Role Premium, Reseller, Co Admin, Admin, Super Admin, atau Global Sender di Jester Project.",
+            },
+            {
+              q: "Bagaimana cara beli kode Jester?",
+              a: `Pilih produk, isi email, buat invoice, lalu bayar via ${payLabel}. Kode tampil otomatis setelah admin ACC.`,
+            },
+            {
+              q: "Apakah pembayaran aman?",
+              a: "Pembayaran diverifikasi manual oleh admin dan kode hanya dikirim ke invoice pembeli setelah lunas.",
+            },
+            {
+              q: "Global Sender tersedia berapa hari?",
+              a: "Pilih durasi 1, 3, 5, 7, 10, 14, atau 21 hari sesuai stok yang tersedia.",
+            },
+          ].map((f) => (
+            <div key={f.q} className="rounded-2xl border border-line bg-surface-soft px-3.5 py-3">
+              <p className="text-xs font-extrabold text-ink">{f.q}</p>
+              <p className="mt-1 text-[11px] leading-5 text-muted">{f.a}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          {[
+            "Jester",
+            "Jester Project",
+            "Kode Jester",
+            "Kode Redeem Jester",
+            "APK Bug",
+            "APK Bug WA",
+            "Role Jester",
+            "Global Sender",
+          ].map((k) => (
+            <span key={k} className="rounded-full border border-line bg-surface-soft px-2.5 py-1 text-[10px] font-semibold text-muted">
+              {k}
+            </span>
+          ))}
+        </div>
       </section>
 
       {/* Footer */}
@@ -748,12 +885,13 @@ export default function HomePage() {
                   </p>
                 ) : null}
 
+                <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
                 <button
                   onClick={submitOrder}
                   disabled={submitting || selectedVariant.stock <= 0}
                   className="btn-pink flex w-full items-center justify-center gap-2 py-3 text-sm"
                 >
-                  {submitting ? "Membuat Invoice..." : "Lanjut ke Pembayaran QRIS"}
+                  {submitting ? "Membuat Invoice..." : `Lanjut ke Pembayaran ${payLabel}`}
                 </button>
               </div>
             </motion.div>

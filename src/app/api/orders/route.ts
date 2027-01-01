@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isEmail } from "@/lib/format";
 import { broadcast, EVENT_ADMIN, TOPIC_ADMIN } from "@/lib/realtime";
+import { clientIp, rateLimit, tooManyRequests, verifyTurnstile } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -10,19 +11,29 @@ function randomInvoice(): string {
   const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
-  for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  // 6 karakter acak (~1 miliar kombinasi/hari) supaya invoice tidak mudah ditebak.
+  for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
   return `CYY-${ymd}-${code}`;
 }
 
 export async function POST(req: Request) {
   try {
+    const ip = clientIp(req);
+    const limit = await rateLimit(`order-create:${ip}`, 8, 600);
+    if (!limit.ok) return tooManyRequests(limit.retryAfter);
+
     const body = await req.json().catch(() => null);
+
+    const human = await verifyTurnstile(body?.turnstileToken, ip);
+    if (!human) return NextResponse.json({ ok: false, error: "TURNSTILE_FAILED" }, { status: 400 });
+
     const productId = String(body?.product_id ?? "");
     const buyerEmail = String(body?.buyer_email ?? "").trim().toLowerCase();
     const qty = Number(body?.qty ?? 1);
 
     if (!productId) return NextResponse.json({ ok: false, error: "PRODUCT_REQUIRED" }, { status: 400 });
-    if (!isEmail(buyerEmail)) return NextResponse.json({ ok: false, error: "EMAIL_INVALID" }, { status: 400 });
+    if (!isEmail(buyerEmail) || buyerEmail.length > 160)
+      return NextResponse.json({ ok: false, error: "EMAIL_INVALID" }, { status: 400 });
     if (!Number.isInteger(qty) || qty < 1 || qty > 20)
       return NextResponse.json({ ok: false, error: "QTY_INVALID" }, { status: 400 });
 
@@ -35,11 +46,14 @@ export async function POST(req: Request) {
     if (!product || !product.is_active)
       return NextResponse.json({ ok: false, error: "PRODUCT_NOT_FOUND" }, { status: 404 });
 
-    const { count } = await db
-      .from("product_codes")
-      .select("id", { count: "exact", head: true })
-      .eq("product_id", productId)
-      .eq("status", "AVAILABLE");
+    const [{ data: paymentRow }, { count }] = await Promise.all([
+      db.from("settings").select("value").eq("key", "payment_method").maybeSingle(),
+      db
+        .from("product_codes")
+        .select("id", { count: "exact", head: true })
+        .eq("product_id", productId)
+        .eq("status", "AVAILABLE"),
+    ]);
     if ((count ?? 0) < qty)
       return NextResponse.json({ ok: false, error: "INSUFFICIENT_STOCK", stock: count ?? 0 }, { status: 409 });
 
@@ -53,6 +67,7 @@ export async function POST(req: Request) {
       unique_code: 0,
       total_amount: total,
       status: "PENDING" as const,
+      payment_method: paymentRow?.value === "qris" ? "qris" : "dana",
       expires_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
     };
 

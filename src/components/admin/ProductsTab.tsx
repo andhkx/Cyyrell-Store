@@ -255,7 +255,7 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
                   <div className="flex gap-3">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={p.badge_image || "/assets/Jester Project.png"}
+                      src={p.badge_image || "/assets/icon-192.png"}
                       alt={p.name}
                       className="h-16 w-16 shrink-0 rounded-xl border border-line bg-surface object-contain p-1"
                     />
@@ -396,7 +396,7 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
                 <div className="flex items-center gap-2">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={modal.badge_image || "/assets/Jester Project.png"}
+                    src={modal.badge_image || "/assets/icon-192.png"}
                     alt="Preview"
                     className="h-12 w-12 rounded-xl border border-line object-cover"
                   />

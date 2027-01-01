@@ -115,7 +115,7 @@ export default function AdminPage() {
         <div className="flex items-center gap-2.5">
           <span className="grid h-10 w-10 place-items-center overflow-hidden rounded-2xl border border-line bg-surface-soft">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/assets/Jester Project.png" alt="Cyyrell Store" className="h-full w-full object-cover" />
+            <img src="/assets/icon-192.png" alt="Cyyrell Store" className="h-full w-full object-cover" />
           </span>
           <div className="leading-tight">
             <h1 className="text-base font-extrabold text-ink">Panel Admin</h1>
@@ -123,7 +123,7 @@ export default function AdminPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <InstallAppButton compact />
+          <InstallAppButton compact app="admin" />
           <button
             onClick={toggleNotif}
             title={notifPerm === "granted" ? "Notifikasi aktif" : "Aktifkan notifikasi"}

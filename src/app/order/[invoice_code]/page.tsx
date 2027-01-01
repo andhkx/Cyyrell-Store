@@ -13,6 +13,7 @@ import {
   RefreshCw,
   ShieldCheck,
   UploadCloud,
+  Wallet,
   XCircle,
 } from "lucide-react";
 import { rupiah, formatDate, STATUS_LABEL } from "@/lib/format";
@@ -29,6 +30,7 @@ type OrderData = {
   unique_code: number;
   total_amount: number;
   status: "PENDING" | "WAITING_VERIFICATION" | "PAID" | "REJECTED" | "EXPIRED";
+  payment_method?: string;
   admin_note: string | null;
   has_proof: boolean;
   proof_preview_url?: string | null;
@@ -37,7 +39,14 @@ type OrderData = {
   created_at: string;
 };
 type ProductInfo = { name: string; price: number; badge_image: string | null; note: string | null };
-type SettingsInfo = { qris_image_url?: string; qris_merchant_name?: string; store_name?: string };
+type SettingsInfo = {
+  qris_image_url?: string;
+  qris_merchant_name?: string;
+  store_name?: string;
+  payment_method?: string;
+  dana_number?: string;
+  dana_holder_name?: string;
+};
 type OrderResponse = {
   ok: boolean;
   order: OrderData;
@@ -288,6 +297,8 @@ export default function OrderPage() {
 
   const { order, product, settings, codes } = data;
   const storeName = settings.store_name || "Cyyrell Store";
+  const payMethod = String(order.payment_method || settings.payment_method || "dana") === "qris" ? "qris" : "dana";
+  const danaNumber = settings.dana_number || "085640430654";
   const isPaid = order.status === "PAID";
   const isExpired = order.status === "EXPIRED" || (countdown.expired && (order.status === "PENDING" || order.status === "WAITING_VERIFICATION"));
   const canUpload = !isPaid && order.status !== "EXPIRED";
@@ -299,7 +310,7 @@ export default function OrderPage() {
         <Link href="/" className="flex items-center gap-2.5">
           <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl border border-line bg-surface-soft">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/assets/Jester Project.png" alt="Jester Project" className="h-full w-full object-cover" />
+            <img src="/assets/icon-192.png" alt="Cyyrell Store" className="h-full w-full object-cover" />
           </span>
           <span className="text-sm font-extrabold text-ink">{storeName}</span>
         </Link>
@@ -331,9 +342,9 @@ export default function OrderPage() {
         <div className="mt-4 flex items-center gap-3 rounded-2xl border border-line bg-surface-soft p-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={product?.badge_image || "/assets/Jester Project.png"}
+            src={product?.badge_image || "/assets/icon-192.png"}
             alt={product?.name || "Produk"}
-            className="h-14 w-14 rounded-xl border border-line object-cover"
+            className="h-14 w-14 rounded-xl border border-line bg-surface object-contain p-0.5"
           />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-extrabold text-ink">{product?.name ?? "Produk"}</p>
@@ -450,43 +461,98 @@ export default function OrderPage() {
       {!isPaid && order.status !== "EXPIRED" && (
         <>
           <section className="card reveal mt-4 p-5" style={{ animationDelay: "80ms" }}>
-            <h2 className="text-base font-extrabold text-ink">Pembayaran QRIS</h2>
-            <p className="mt-0.5 text-xs text-muted">
-              Scan QRIS di bawah, transfer tepat sesuai nominal, lalu unggah bukti pembayaran.
-            </p>
-
-            <div className="mt-4 grid gap-4 sm:grid-cols-[200px_1fr] sm:items-center">
-              <div className="mx-auto w-full max-w-[220px] overflow-hidden rounded-2xl border border-line bg-white p-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={settings.qris_image_url || "/assets/qris.png"}
-                  alt="QRIS Pembayaran"
-                  className="aspect-square w-full rounded-xl object-contain"
-                />
-              </div>
-              <div className="space-y-2.5">
-                <div className="rounded-2xl border border-line bg-surface-soft px-4 py-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Merchant</p>
-                  <p className="text-sm font-extrabold text-ink">{settings.qris_merchant_name || storeName}</p>
-                </div>
-                <div className="rounded-2xl bg-surface px-4 py-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Total Bayar (tepat)</p>
-                  <div className="mt-1 flex items-center justify-between gap-2">
-                    <p className="text-2xl font-extrabold text-ink">{rupiah(order.total_amount)}</p>
-                    <button
-                      onClick={() => copy(String(order.total_amount), "nominal")}
-                      className="btn-soft flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-[11px]"
-                    >
-                      {copied === "nominal" ? <Check size={13} /> : <Copy size={13} />}
-                      {copied === "nominal" ? "Tersalin" : "Salin Nominal"}
-                    </button>
+            {payMethod === "dana" ? (
+              <>
+                <div className="flex items-center gap-2.5">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#e8f4ff] text-[#118eea]">
+                    <Wallet size={19} />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-extrabold text-ink">Pembayaran Transfer Dana</h2>
+                    <p className="text-[11px] text-muted">
+                      Transfer ke nomor DANA di bawah, lalu unggah bukti pembayaran.
+                    </p>
                   </div>
-                  <p className="mt-1 text-[11px] leading-5 text-muted">
-                    Transfer sesuai nominal agar admin mudah mencocokkan pembayaran.
-                  </p>
                 </div>
-              </div>
-            </div>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-2xl border border-[#b9dcf7] bg-[#f2f9ff] px-4 py-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[#3b78a8]">Nomor DANA</p>
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <p className="font-mono text-xl font-extrabold tracking-wide text-ink sm:text-2xl">{danaNumber}</p>
+                      <button
+                        onClick={() => copy(danaNumber, "dana")}
+                        className="btn-soft flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-[11px]"
+                      >
+                        {copied === "dana" ? <Check size={13} /> : <Copy size={13} />}
+                        {copied === "dana" ? "Tersalin" : "Salin"}
+                      </button>
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#3b78a8]">
+                      {settings.dana_holder_name
+                        ? `Atas nama: ${settings.dana_holder_name}`
+                        : "Transfer ke akun DANA di atas."}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-surface px-4 py-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Total Bayar (tepat)</p>
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <p className="text-2xl font-extrabold text-ink">{rupiah(order.total_amount)}</p>
+                      <button
+                        onClick={() => copy(String(order.total_amount), "nominal")}
+                        className="btn-soft flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-[11px]"
+                      >
+                        {copied === "nominal" ? <Check size={13} /> : <Copy size={13} />}
+                        {copied === "nominal" ? "Tersalin" : "Salin Nominal"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p className="mt-2 text-[11px] leading-5 text-muted">
+                  Transfer tepat sesuai nominal agar admin mudah mencocokkan pembayaran, lalu unggah screenshot bukti transfer di bawah.
+                </p>
+              </>
+            ) : (
+              <>
+                <h2 className="text-base font-extrabold text-ink">Pembayaran QRIS</h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  Scan QRIS di bawah, transfer tepat sesuai nominal, lalu unggah bukti pembayaran.
+                </p>
+
+                <div className="mt-4 grid gap-4 sm:grid-cols-[200px_1fr] sm:items-center">
+                  <div className="mx-auto w-full max-w-[220px] overflow-hidden rounded-2xl border border-line bg-white p-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={settings.qris_image_url || "/assets/qris.png"}
+                      alt="QRIS Pembayaran"
+                      className="aspect-square w-full rounded-xl object-contain"
+                    />
+                  </div>
+                  <div className="space-y-2.5">
+                    <div className="rounded-2xl border border-line bg-surface-soft px-4 py-3">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Merchant</p>
+                      <p className="text-sm font-extrabold text-ink">{settings.qris_merchant_name || storeName}</p>
+                    </div>
+                    <div className="rounded-2xl bg-surface px-4 py-3">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Total Bayar (tepat)</p>
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <p className="text-2xl font-extrabold text-ink">{rupiah(order.total_amount)}</p>
+                        <button
+                          onClick={() => copy(String(order.total_amount), "nominal")}
+                          className="btn-soft flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-[11px]"
+                        >
+                          {copied === "nominal" ? <Check size={13} /> : <Copy size={13} />}
+                          {copied === "nominal" ? "Tersalin" : "Salin Nominal"}
+                        </button>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-5 text-muted">
+                        Transfer sesuai nominal agar admin mudah mencocokkan pembayaran.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
           </section>
 
           <section className="card reveal mt-4 p-5" style={{ animationDelay: "140ms" }}>
