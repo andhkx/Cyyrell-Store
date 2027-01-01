@@ -287,7 +287,7 @@ export default function OrderPage() {
   if (!data) return null;
 
   const { order, product, settings, codes } = data;
-  const storeName = settings.store_name || "CyyRells Store";
+  const storeName = settings.store_name || "Cyyrell Store";
   const isPaid = order.status === "PAID";
   const isExpired = order.status === "EXPIRED" || (countdown.expired && (order.status === "PENDING" || order.status === "WAITING_VERIFICATION"));
   const canUpload = !isPaid && order.status !== "EXPIRED";

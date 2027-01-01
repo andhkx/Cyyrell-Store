@@ -6,21 +6,27 @@ export async function middleware(req: NextRequest) {
   const token = req.cookies.get(ADMIN_COOKIE)?.value;
   const ok = await verifySessionToken(token);
 
-  const isAdminPage = pathname === "/cyyrells" || pathname.startsWith("/cyyrells/");
-  const isAdminApi = pathname.startsWith("/api/cyyrells/") && pathname !== "/api/cyyrells/login";
+  if (pathname === "/cyyrells" || pathname.startsWith("/cyyrells/") || pathname === "/cyyrells-login") {
+    const url = req.nextUrl.clone();
+    url.pathname = pathname === "/cyyrells-login" ? "/cyyrell-login" : pathname.replace(/^\/cyyrells/, "/cyyrell");
+    return NextResponse.redirect(url, 308);
+  }
+
+  const isAdminPage = pathname === "/cyyrell" || pathname.startsWith("/cyyrell/");
+  const isAdminApi = pathname.startsWith("/api/cyyrell/") && pathname !== "/api/cyyrell/login";
 
   if (isAdminPage && !ok) {
     const url = req.nextUrl.clone();
-    url.pathname = "/cyyrells-login";
+    url.pathname = "/cyyrell-login";
     url.search = "";
     return NextResponse.redirect(url);
   }
   if (isAdminApi && !ok) {
     return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
   }
-  if (pathname === "/cyyrells-login" && ok) {
+  if (pathname === "/cyyrell-login" && ok) {
     const url = req.nextUrl.clone();
-    url.pathname = "/cyyrells";
+    url.pathname = "/cyyrell";
     url.search = "";
     return NextResponse.redirect(url);
   }
@@ -28,5 +34,13 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/cyyrells", "/cyyrells/:path*", "/cyyrells-login", "/api/cyyrells/:path*"],
+  matcher: [
+    "/cyyrell",
+    "/cyyrell/:path*",
+    "/cyyrell-login",
+    "/api/cyyrell/:path*",
+    "/cyyrells",
+    "/cyyrells/:path*",
+    "/cyyrells-login",
+  ],
 };

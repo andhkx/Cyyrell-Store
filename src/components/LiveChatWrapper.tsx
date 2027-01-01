@@ -34,7 +34,7 @@ function timeShort(iso: string) {
 
 export default function LiveChatWrapper() {
   const pathname = usePathname();
-  const hidden = pathname?.startsWith("/cyyrells") ?? false;
+  const hidden = pathname?.startsWith("/cyyrell") ?? false;
 
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState<string | null>(null);
@@ -83,7 +83,7 @@ export default function LiveChatWrapper() {
           setUnread((u) => u + freshAdmin.length);
           playChime();
           const last = freshAdmin[freshAdmin.length - 1];
-          fireNotification("Balasan Admin — CyyRells Store", last.message.slice(0, 120), pathname || "/", "cyy-chat");
+          fireNotification("Balasan Admin — Cyyrell Store", last.message.slice(0, 120), pathname || "/", "cyy-chat");
         }
       }
     } catch {

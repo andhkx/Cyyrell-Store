@@ -29,7 +29,7 @@ export default function OverviewTab({
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/cyyrells/overview", { cache: "no-store" });
+        const res = await fetch("/api/cyyrell/overview", { cache: "no-store" });
         const json = await res.json();
         if (!cancelled && json.ok) setData(json);
       } catch {

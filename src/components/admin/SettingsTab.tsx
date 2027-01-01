@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink, ImageUp, Save } from "lucide-react";
 
 export default function SettingsTab({ refreshKey: _refreshKey }: { refreshKey: number }) {
-  const [storeName, setStoreName] = useState("CyyRells Store");
-  const [merchantName, setMerchantName] = useState("CyyRells Store");
+  const [storeName, setStoreName] = useState("Cyyrell Store");
+  const [merchantName, setMerchantName] = useState("Cyyrell Store");
   const [announcement, setAnnouncement] = useState("");
   const [qrisUrl, setQrisUrl] = useState("/assets/qris.png");
   const [loading, setLoading] = useState(true);
@@ -17,12 +17,12 @@ export default function SettingsTab({ refreshKey: _refreshKey }: { refreshKey: n
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch("/api/cyyrells/settings", { cache: "no-store" });
+        const res = await fetch("/api/cyyrell/settings", { cache: "no-store" });
         const json = await res.json();
         if (json.ok) {
           const s = json.settings ?? {};
-          setStoreName(s.store_name ?? "CyyRells Store");
-          setMerchantName(s.qris_merchant_name ?? "CyyRells Store");
+          setStoreName(s.store_name ?? "Cyyrell Store");
+          setMerchantName(s.qris_merchant_name ?? "Cyyrell Store");
           setAnnouncement(s.announcement ?? "");
           setQrisUrl(s.qris_image_url ?? "/assets/qris.png");
         }
@@ -44,7 +44,7 @@ export default function SettingsTab({ refreshKey: _refreshKey }: { refreshKey: n
     setSaving(true);
     setMessage("");
     try {
-      const res = await fetch("/api/cyyrells/settings", {
+      const res = await fetch("/api/cyyrell/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -86,7 +86,7 @@ export default function SettingsTab({ refreshKey: _refreshKey }: { refreshKey: n
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/cyyrells/settings/qris", { method: "POST", body: fd });
+      const res = await fetch("/api/cyyrell/settings/qris", { method: "POST", body: fd });
       const json = await res.json();
       if (json.ok) {
         setQrisUrl(json.url);

@@ -27,7 +27,7 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
   const load = useCallback(async (productId: string) => {
     try {
       const query = productId ? `?product_id=${encodeURIComponent(productId)}` : "";
-      const res = await fetch(`/api/cyyrells/codes${query}`, { cache: "no-store" });
+      const res = await fetch(`/api/cyyrell/codes${query}`, { cache: "no-store" });
       const json = await res.json();
       if (!json.ok) return;
       setProducts(json.products ?? []);
@@ -57,7 +57,7 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
     setImporting(true);
     setMessage("");
     try {
-      const res = await fetch("/api/cyyrells/codes", {
+      const res = await fetch("/api/cyyrell/codes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ product_id: selectedId, text }),
@@ -88,7 +88,7 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
   const deleteCode = async (c: CodeRow) => {
     if (!window.confirm(`Hapus kode ${c.code}?`)) return;
     try {
-      const res = await fetch(`/api/cyyrells/codes?id=${encodeURIComponent(c.id)}`, { method: "DELETE" });
+      const res = await fetch(`/api/cyyrell/codes?id=${encodeURIComponent(c.id)}`, { method: "DELETE" });
       const json = await res.json();
       if (!json.ok) {
         setMessageError(true);

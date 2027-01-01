@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Minus, Plus, ShieldCheck, ShoppingBag, Sparkles, X, Zap } from "lucide-react";
+import { GalleryHorizontal, LayoutGrid, Minus, Plus, ShieldCheck, ShoppingBag, Sparkles, X, Zap } from "lucide-react";
 import { rupiah, isEmail } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { EVENT_STORE, TOPIC_STORE } from "@/lib/realtime";
@@ -28,7 +28,7 @@ export default function HomePage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [settings, setSettings] = useState<Settings>({});
-  const [activeCat, setActiveCat] = useState<string>("");
+  const [view, setView] = useState<"grid" | "swipe">("grid");
   const [selected, setSelected] = useState<Product | null>(null);
   const [qty, setQty] = useState(1);
   const [email, setEmail] = useState("");
@@ -44,7 +44,6 @@ export default function HomePage() {
         setCategories(json.categories ?? []);
         setProducts(json.products ?? []);
         setSettings(json.settings ?? {});
-        setActiveCat((prev) => prev || json.categories?.[0]?.id || "");
         // keep selected product stock fresh
         setSelected((prev) => (prev ? (json.products ?? []).find((p: Product) => p.id === prev.id) ?? null : null));
       }
@@ -58,7 +57,13 @@ export default function HomePage() {
   useEffect(() => {
     load();
     setEmail(localStorage.getItem("cyy_buyer_email") ?? "");
+    if (localStorage.getItem("cyy_view") === "swipe") setView("swipe");
   }, [load]);
+
+  const changeView = (v: "grid" | "swipe") => {
+    setView(v);
+    localStorage.setItem("cyy_view", v);
+  };
 
   useEffect(() => {
     const sb = supabaseBrowser();
@@ -75,9 +80,13 @@ export default function HomePage() {
     };
   }, [load]);
 
-  const visible = useMemo(
-    () => products.filter((p) => p.category_id === activeCat),
-    [products, activeCat],
+  const sections = useMemo(
+    () =>
+      [...categories]
+        .sort((a, b) => a.sort_order - b.sort_order)
+        .map((c) => ({ ...c, items: products.filter((p) => p.category_id === c.id) }))
+        .filter((s) => s.items.length > 0),
+    [categories, products],
   );
 
   const openProduct = (p: Product) => {
@@ -131,7 +140,52 @@ export default function HomePage() {
     }
   };
 
-  const storeName = settings.store_name || "CyyRells Store";
+  const renderCard = (p: Product, idx: number, swipe: boolean) => {
+    const out = p.stock <= 0;
+    return (
+      <motion.div
+        key={p.id}
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: Math.min(idx * 0.05, 0.3), duration: 0.35 }}
+        className={`card lift flex flex-col p-2.5 ${swipe ? "w-[86%] max-w-[420px] shrink-0 snap-center sm:w-[360px]" : ""}`}
+      >
+        <div
+          className={`relative overflow-hidden rounded-2xl border border-line bg-surface ${
+            swipe ? "aspect-[4/3]" : "aspect-square"
+          }`}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={p.badge_image || "/assets/Jester Project.png"}
+            alt={p.name}
+            loading="lazy"
+            className="h-full w-full object-cover transition duration-300 hover:scale-105"
+          />
+          <span
+            className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+              out ? "bg-ink text-white" : "bg-surface-soft/95 text-accent"
+            }`}
+          >
+            {out ? "Habis" : `Stok ${p.stock}`}
+          </span>
+        </div>
+        <h3 className="mt-2.5 line-clamp-2 min-h-[2.4em] text-sm font-extrabold leading-tight text-ink">
+          {p.name}
+        </h3>
+        <p className="mt-1 text-base font-extrabold text-accent">{rupiah(p.price)}</p>
+        <button
+          onClick={() => openProduct(p)}
+          disabled={out}
+          className="btn-pink mt-2.5 w-full py-2 text-xs"
+        >
+          {out ? "Stok Habis" : "Beli Sekarang"}
+        </button>
+      </motion.div>
+    );
+  };
+
+  const storeName = settings.store_name || "Cyyrell Store";
   const maxQty = selected ? Math.max(1, Math.min(20, selected.stock)) : 1;
 
   return (
@@ -195,89 +249,74 @@ export default function HomePage() {
         </div>
       ) : null}
 
-      {/* Category tabs */}
+      {/* Products: satu baris per kategori (Role & Global Sender) */}
       <section className="mt-7">
         <div className="flex items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-extrabold text-ink sm:text-xl">Pilih Produk</h2>
             <p className="text-xs text-muted">Harga jelas, stok real-time.</p>
           </div>
-        </div>
-        <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
-          {loading && categories.length === 0
-            ? Array.from({ length: 2 }).map((_, i) => <div key={i} className="skeleton h-9 w-24 shrink-0 rounded-full" />)
-            : categories.map((c) => {
-                const active = c.id === activeCat;
-                return (
-                  <button
-                    key={c.id}
-                    onClick={() => setActiveCat(c.id)}
-                    className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${
-                      active
-                        ? "bg-accent text-white shadow-pink"
-                        : "border border-line bg-surface-soft text-muted hover:text-ink"
-                    }`}
-                  >
-                    {c.name}
-                  </button>
-                );
-              })}
+          <div
+            role="group"
+            aria-label="Mode tampilan produk"
+            className="flex items-center gap-1 rounded-full border border-line bg-surface-soft p-1"
+          >
+            <button
+              onClick={() => changeView("grid")}
+              aria-label="Tampilan grid"
+              aria-pressed={view === "grid"}
+              className={`grid h-8 w-8 place-items-center rounded-full transition ${
+                view === "grid" ? "bg-accent text-white shadow-pink" : "text-muted hover:text-ink"
+              }`}
+            >
+              <LayoutGrid size={15} />
+            </button>
+            <button
+              onClick={() => changeView("swipe")}
+              aria-label="Tampilan geser"
+              aria-pressed={view === "swipe"}
+              className={`grid h-8 w-8 place-items-center rounded-full transition ${
+                view === "swipe" ? "bg-accent text-white shadow-pink" : "text-muted hover:text-ink"
+              }`}
+            >
+              <GalleryHorizontal size={15} />
+            </button>
+          </div>
         </div>
 
-        {/* Product grid */}
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {loading && products.length === 0
-            ? Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="card overflow-hidden p-2.5">
-                  <div className="skeleton aspect-square w-full rounded-2xl" />
-                  <div className="skeleton mt-3 h-4 w-3/4" />
-                  <div className="skeleton mt-2 h-5 w-1/2" />
-                  <div className="skeleton mt-3 h-9 w-full rounded-full" />
+        {loading && categories.length === 0 ? (
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="card overflow-hidden p-2.5">
+                <div className="skeleton aspect-square w-full rounded-2xl" />
+                <div className="skeleton mt-3 h-4 w-3/4" />
+                <div className="skeleton mt-2 h-5 w-1/2" />
+                <div className="skeleton mt-3 h-9 w-full rounded-full" />
+              </div>
+            ))}
+          </div>
+        ) : sections.length === 0 ? (
+          <div className="card mt-4 p-8 text-center text-sm text-muted">Belum ada produk tersedia.</div>
+        ) : (
+          <div className="mt-5 space-y-7">
+            {sections.map((sec) => (
+              <div key={sec.id}>
+                <div className="mb-3 flex items-baseline justify-between gap-3">
+                  <h3 className="text-sm font-extrabold text-ink sm:text-base">{sec.name}</h3>
+                  <span className="text-[11px] font-semibold text-muted">{sec.items.length} produk</span>
                 </div>
-              ))
-            : visible.map((p, idx) => {
-                const out = p.stock <= 0;
-                return (
-                  <motion.div
-                    key={p.id}
-                    initial={{ opacity: 0, y: 14 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: Math.min(idx * 0.05, 0.3), duration: 0.35 }}
-                    className="card lift flex flex-col p-2.5"
-                  >
-                    <div className="relative aspect-square overflow-hidden rounded-2xl border border-line bg-surface">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={p.badge_image || "/assets/Jester Project.png"}
-                        alt={p.name}
-                        loading="lazy"
-                        className="h-full w-full object-cover transition duration-300 hover:scale-105"
-                      />
-                      <span
-                        className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          out ? "bg-ink text-white" : "bg-surface-soft/95 text-accent"
-                        }`}
-                      >
-                        {out ? "Habis" : `Stok ${p.stock}`}
-                      </span>
-                    </div>
-                    <h3 className="mt-2.5 line-clamp-2 min-h-[2.4em] text-sm font-extrabold leading-tight text-ink">
-                      {p.name}
-                    </h3>
-                    <p className="mt-1 text-base font-extrabold text-accent">{rupiah(p.price)}</p>
-                    <button
-                      onClick={() => openProduct(p)}
-                      disabled={out}
-                      className="btn-pink mt-2.5 w-full py-2 text-xs"
-                    >
-                      {out ? "Stok Habis" : "Beli Sekarang"}
-                    </button>
-                  </motion.div>
-                );
-              })}
-        </div>
-        {!loading && visible.length === 0 && (
-          <div className="card mt-2 p-8 text-center text-sm text-muted">Belum ada produk di kategori ini.</div>
+                {view === "grid" ? (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                    {sec.items.map((p, idx) => renderCard(p, idx, false))}
+                  </div>
+                ) : (
+                  <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+                    {sec.items.map((p, idx) => renderCard(p, idx, true))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         )}
       </section>
 

@@ -33,8 +33,8 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
   const load = useCallback(async () => {
     try {
       const [pRes, cRes] = await Promise.all([
-        fetch("/api/cyyrells/products", { cache: "no-store" }),
-        fetch("/api/cyyrells/categories", { cache: "no-store" }),
+        fetch("/api/cyyrell/products", { cache: "no-store" }),
+        fetch("/api/cyyrell/categories", { cache: "no-store" }),
       ]);
       const pJson = await pRes.json();
       const cJson = await cRes.json();
@@ -116,7 +116,7 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
         sort_order: Number(modal.sort_order) || 0,
         is_active: modal.is_active,
       };
-      const res = await fetch("/api/cyyrells/products", {
+      const res = await fetch("/api/cyyrell/products", {
         method: modal.id ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -140,7 +140,7 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
     if (!window.confirm(`Hapus produk ${p.name}? Kode stok yang belum terjual ikut terhapus.`)) return;
     setMessage("");
     try {
-      const res = await fetch(`/api/cyyrells/products?id=${encodeURIComponent(p.id)}`, { method: "DELETE" });
+      const res = await fetch(`/api/cyyrell/products?id=${encodeURIComponent(p.id)}`, { method: "DELETE" });
       const json = await res.json();
       if (!json.ok) {
         setMessage(json.error === "PRODUCT_HAS_ORDERS" ? `${p.name} punya riwayat pesanan — nonaktifkan saja lewat Edit.` : `Gagal menghapus ${p.name}.`);
@@ -156,7 +156,7 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
   const addCategory = async () => {
     if (!newCatName.trim()) return;
     try {
-      const res = await fetch("/api/cyyrells/categories", {
+      const res = await fetch("/api/cyyrell/categories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: newCatName.trim(), sort_order: Number(newCatSort) || 0 }),
@@ -177,7 +177,7 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
     const draft = catDrafts[c.id];
     if (!draft) return;
     try {
-      const res = await fetch("/api/cyyrells/categories", {
+      const res = await fetch("/api/cyyrell/categories", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: c.id, name: draft.name.trim() || c.name, sort_order: Number(draft.sort_order) || 0 }),
@@ -192,7 +192,7 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
 
   const toggleCategoryActive = async (c: AdminCategory) => {
     try {
-      const res = await fetch("/api/cyyrells/categories", {
+      const res = await fetch("/api/cyyrell/categories", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: c.id, is_active: !c.is_active }),
@@ -206,7 +206,7 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
   const deleteCategory = async (c: AdminCategory) => {
     if (!window.confirm(`Hapus kategori ${c.name}?`)) return;
     try {
-      const res = await fetch(`/api/cyyrells/categories?id=${encodeURIComponent(c.id)}`, { method: "DELETE" });
+      const res = await fetch(`/api/cyyrell/categories?id=${encodeURIComponent(c.id)}`, { method: "DELETE" });
       const json = await res.json();
       setMessage(json.ok ? `Kategori ${c.name} dihapus.` : json.error === "CATEGORY_HAS_PRODUCTS" ? "Kategori masih punya produk — pindahkan/hapus produknya dulu." : "Gagal menghapus kategori.");
       if (json.ok) await load();

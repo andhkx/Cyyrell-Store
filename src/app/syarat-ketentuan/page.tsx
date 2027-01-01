@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
-export const metadata = { title: "Syarat & Ketentuan — CyyRells Store" };
+export const metadata = { title: "Syarat & Ketentuan — Cyyrell Store" };
 
 export default function SyaratPage() {
   return (
@@ -12,7 +12,7 @@ export default function SyaratPage() {
         </Link>
         <div>
           <h1 className="text-lg font-extrabold text-ink">Syarat & Ketentuan</h1>
-          <p className="text-[11px] text-muted">CyyRells Store — Kode Aktivasi Jester Project</p>
+          <p className="text-[11px] text-muted">Cyyrell Store — Kode Aktivasi Jester Project</p>
         </div>
       </header>
 

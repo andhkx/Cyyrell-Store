@@ -24,7 +24,7 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
       const params = new URLSearchParams();
       if (status !== "ALL") params.set("status", status);
       if (q) params.set("q", q);
-      const res = await fetch(`/api/cyyrells/orders?${params.toString()}`, { cache: "no-store" });
+      const res = await fetch(`/api/cyyrell/orders?${params.toString()}`, { cache: "no-store" });
       const json = await res.json();
       if (json.ok) setOrders(json.orders ?? []);
     } catch {
@@ -44,7 +44,7 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
     setBusyId(o.id);
     setMessage("");
     try {
-      const res = await fetch(`/api/cyyrells/orders/${o.id}/approve`, { method: "POST" });
+      const res = await fetch(`/api/cyyrell/orders/${o.id}/approve`, { method: "POST" });
       const json = await res.json();
       if (!json.ok) {
         if (json.error === "INSUFFICIENT_STOCK") setMessage(`Gagal ACC ${o.invoice_code}: stok kode tidak cukup.`);
@@ -65,7 +65,7 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
     if (!rejectTarget || busyId) return;
     setBusyId(rejectTarget.id);
     try {
-      const res = await fetch(`/api/cyyrells/orders/${rejectTarget.id}/reject`, {
+      const res = await fetch(`/api/cyyrell/orders/${rejectTarget.id}/reject`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ note: rejectNote.trim() }),

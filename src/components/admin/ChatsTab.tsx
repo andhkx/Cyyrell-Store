@@ -31,7 +31,7 @@ export default function ChatsTab({ refreshKey }: { refreshKey: number }) {
 
   const loadRooms = useCallback(async () => {
     try {
-      const res = await fetch("/api/cyyrells/chats", { cache: "no-store" });
+      const res = await fetch("/api/cyyrell/chats", { cache: "no-store" });
       const json = await res.json();
       if (json.ok) setRooms(json.rooms ?? []);
     } catch {
@@ -44,7 +44,7 @@ export default function ChatsTab({ refreshKey }: { refreshKey: number }) {
   const loadMessages = useCallback(async (roomId: string, showLoader = false) => {
     if (showLoader) setLoadingMsgs(true);
     try {
-      const res = await fetch(`/api/cyyrells/chats/messages?room_id=${encodeURIComponent(roomId)}`, { cache: "no-store" });
+      const res = await fetch(`/api/cyyrell/chats/messages?room_id=${encodeURIComponent(roomId)}`, { cache: "no-store" });
       const json = await res.json();
       if (json.ok && selectedRef.current === roomId) {
         setMessages(json.messages ?? []);
@@ -79,7 +79,7 @@ export default function ChatsTab({ refreshKey }: { refreshKey: number }) {
     if (!roomId || !msg || sending) return;
     setSending(true);
     try {
-      const res = await fetch("/api/cyyrells/chats/reply", {
+      const res = await fetch("/api/cyyrell/chats/reply", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ room_id: roomId, message: msg }),

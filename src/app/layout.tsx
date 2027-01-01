@@ -12,12 +12,12 @@ const sans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "CyyRells Store — Kode Aktivasi Jester Project",
+  title: "Cyyrell Store — Kode Aktivasi Jester Project",
   description:
     "Toko digital kode aktivasi Jester Project: Role Premium, Reseller, Co Admin, Admin, Super Admin, dan Global Sender. Verifikasi cepat via QRIS.",
-  metadataBase: new URL("https://cyyrells-store.vercel.app"),
+  metadataBase: new URL("https://cyyrell-store.vercel.app"),
   openGraph: {
-    title: "CyyRells Store",
+    title: "Cyyrell Store",
     description: "Kode aktivasi Jester Project — verifikasi cepat via QRIS.",
     images: ["/assets/Jester Project.png"],
   },
