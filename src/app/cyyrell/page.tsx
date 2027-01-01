@@ -19,6 +19,7 @@ import { EVENT_ADMIN, TOPIC_ADMIN } from "@/lib/realtime";
 import {
   fireNotification,
   isChimeMuted,
+  notificationPermission,
   playChime,
   requestNotificationPermission,
   setChimeMuted,
@@ -55,9 +56,7 @@ export default function AdminPage() {
 
   useEffect(() => {
     setMuted(isChimeMuted());
-    if (typeof window !== "undefined" && "Notification" in window) {
-      setNotifPerm(Notification.permission);
-    }
+    setNotifPerm(notificationPermission());
     const onMute = () => setMuted(isChimeMuted());
     window.addEventListener("cyy-chime-muted", onMute);
     return () => window.removeEventListener("cyy-chime-muted", onMute);
@@ -99,8 +98,8 @@ export default function AdminPage() {
       fireNotification("Notifikasi Aktif", "Notifikasi Cyyrell Admin sudah menyala.", "/cyyrell", "cyy-test");
       return;
     }
-    const ok = await requestNotificationPermission();
-    setNotifPerm(ok ? "granted" : typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported");
+    await requestNotificationPermission();
+    setNotifPerm(notificationPermission());
   };
 
   const logout = async () => {

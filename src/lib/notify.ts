@@ -1,5 +1,22 @@
 "use client";
 
+type AndroidNotifyBridge = {
+  notificationPermission: () => string;
+  requestNotificationPermission: () => void;
+  notify: (title: string, body: string, url: string, tag: string) => void;
+};
+
+declare global {
+  interface Window {
+    CyyrellAndroid?: AndroidNotifyBridge;
+  }
+}
+
+function androidBridge(): AndroidNotifyBridge | null {
+  if (typeof window === "undefined") return null;
+  return window.CyyrellAndroid ?? null;
+}
+
 let swPromise: Promise<ServiceWorkerRegistration | null> | null = null;
 
 export function ensureServiceWorker(): Promise<ServiceWorkerRegistration | null> {
@@ -14,11 +31,30 @@ export function ensureServiceWorker(): Promise<ServiceWorkerRegistration | null>
 }
 
 export function notificationPermission(): NotificationPermission | "unsupported" {
+  const bridge = androidBridge();
+  if (bridge) {
+    const perm = bridge.notificationPermission();
+    return perm === "granted" || perm === "denied" ? perm : "default";
+  }
   if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
   return Notification.permission;
 }
 
 export async function requestNotificationPermission(): Promise<boolean> {
+  const bridge = androidBridge();
+  if (bridge) {
+    if (bridge.notificationPermission() === "granted") return true;
+    try {
+      bridge.requestNotificationPermission();
+    } catch {
+      return false;
+    }
+    for (let i = 0; i < 40; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      if (bridge.notificationPermission() === "granted") return true;
+    }
+    return bridge.notificationPermission() === "granted";
+  }
   if (typeof window === "undefined" || !("Notification" in window)) return false;
   try {
     const perm = await Notification.requestPermission();
@@ -33,7 +69,14 @@ export async function notifyUser(title: string, body: string, url = "/", tag?: s
   try {
     if (typeof window === "undefined") return;
     const fire = async () => {
-      if (Notification.permission !== "granted") return;
+      const bridge = androidBridge();
+      if (bridge) {
+        if (bridge.notificationPermission() === "granted") {
+          bridge.notify(title, body, url, tag ?? title);
+        }
+        return;
+      }
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
       const reg = await ensureServiceWorker();
       const opts: NotificationOptions = {
         body,
@@ -56,6 +99,13 @@ export async function notifyUser(title: string, body: string, url = "/", tag?: s
 export async function fireNotification(title: string, body: string, url = "/", tag?: string) {
   try {
     if (typeof window === "undefined") return;
+    const bridge = androidBridge();
+    if (bridge) {
+      if (bridge.notificationPermission() === "granted") {
+        bridge.notify(title, body, url, tag ?? title);
+      }
+      return;
+    }
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     const reg = await ensureServiceWorker();
     const opts: NotificationOptions = {
