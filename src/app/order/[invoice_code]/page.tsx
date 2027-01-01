@@ -21,6 +21,7 @@ import HeartOutlineLoader from "@/components/HeartOutlineLoader";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { EVENT_ORDER, topicOrder } from "@/lib/realtime";
 import { fireNotification, playChime } from "@/lib/notify";
+import { compressImage } from "@/lib/image";
 
 type OrderData = {
   invoice_code: string;
@@ -111,6 +112,7 @@ export default function OrderPage() {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [compressing, setCompressing] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [copied, setCopied] = useState<string>("");
   const [copiedAll, setCopiedAll] = useState(false);
@@ -195,24 +197,36 @@ export default function OrderPage() {
     };
   }, [previewUrl]);
 
-  const pickFile = (f: File | null) => {
+  const pickFile = async (f: File | null) => {
     setUploadError("");
     if (!f) return;
     if (!["image/png", "image/jpeg", "image/webp"].includes(f.type)) {
       setUploadError("Format harus PNG, JPG, atau WEBP.");
       return;
     }
-    if (f.size > 3 * 1024 * 1024) {
-      setUploadError("Ukuran maksimal 3MB.");
+    if (f.size > 20 * 1024 * 1024) {
+      setUploadError("Ukuran gambar terlalu besar (maksimal 20MB).");
       return;
     }
-    setFile(f);
-    if (previewUrl?.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(URL.createObjectURL(f));
+    setCompressing(true);
+    try {
+      const optimized = await compressImage(f, { maxDim: 1600, maxBytes: 800 * 1024 });
+      if (optimized.size > 3 * 1024 * 1024) {
+        setUploadError("Gambar masih terlalu besar setelah dikompres. Coba gambar lain.");
+        return;
+      }
+      setFile(optimized);
+      if (previewUrl?.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
+      setPreviewUrl(URL.createObjectURL(optimized));
+    } catch {
+      setUploadError("Gagal memproses gambar. Coba pilih ulang.");
+    } finally {
+      setCompressing(false);
+    }
   };
 
   const submitProof = async () => {
-    if (!file || uploading || !data) return;
+    if (!file || uploading || compressing || !data) return;
     setUploading(true);
     setUploadError("");
     try {
@@ -583,7 +597,9 @@ export default function OrderPage() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={shownProof} alt="Pratinjau bukti pembayaran" className="mx-auto max-h-72 rounded-xl object-contain" />
                 {file ? (
-                  <p className="mt-2 text-center text-[11px] text-muted">Pratinjau file baru: {file.name}</p>
+                  <p className="mt-2 text-center text-[11px] text-muted">
+                    Pratinjau file baru: {file.name} ({Math.max(1, Math.round(file.size / 1024))} KB, sudah dikompres)
+                  </p>
                 ) : null}
               </div>
             ) : null}
@@ -595,16 +611,29 @@ export default function OrderPage() {
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
                   className="hidden"
-                  onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+                  onChange={(e) => {
+                    const picked = e.target.files?.[0] ?? null;
+                    e.currentTarget.value = "";
+                    void pickFile(picked);
+                  }}
                 />
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="mt-3 flex w-full flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-[#f4b8da] bg-surface-soft px-4 py-5 text-center transition hover:bg-surface"
+                  disabled={compressing || uploading}
+                  className="mt-3 flex w-full flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-[#f4b8da] bg-surface-soft px-4 py-5 text-center transition hover:bg-surface disabled:opacity-70"
                 >
                   <UploadCloud size={22} className="text-accent" />
-                  <span className="text-xs font-bold text-ink">{file ? "Ganti File" : "Pilih Gambar Bukti Transfer"}</span>
-                  <span className="text-[11px] text-muted">{file ? file.name : "Ketuk untuk memilih dari galeri / file"}</span>
+                  <span className="text-xs font-bold text-ink">
+                    {compressing ? "Mengompres Gambar..." : file ? "Ganti File" : "Pilih Gambar Bukti Transfer"}
+                  </span>
+                  <span className="text-[11px] text-muted">
+                    {compressing
+                      ? "Mohon tunggu, gambar sedang dikecilkan otomatis"
+                      : file
+                        ? file.name
+                        : "Ketuk untuk memilih dari galeri / file (otomatis dikompres)"}
+                  </span>
                 </button>
 
                 {uploadError ? (
@@ -615,12 +644,16 @@ export default function OrderPage() {
 
                 <button
                   onClick={submitProof}
-                  disabled={!file || uploading}
+                  disabled={!file || uploading || compressing}
                   className="btn-pink mt-3 flex w-full items-center justify-center gap-2 py-3 text-sm"
                 >
                   {uploading ? (
                     <>
                       <RefreshCw size={15} className="animate-spin" /> Mengunggah...
+                    </>
+                  ) : compressing ? (
+                    <>
+                      <RefreshCw size={15} className="animate-spin" /> Mengompres Gambar...
                     </>
                   ) : order.status === "REJECTED" ? (
                     "Kirim Ulang Bukti"

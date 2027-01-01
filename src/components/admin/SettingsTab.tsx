@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, ImageUp, Save } from "lucide-react";
+import { compressImage } from "@/lib/image";
 
 export default function SettingsTab({ refreshKey: _refreshKey }: { refreshKey: number }) {
   const [storeName, setStoreName] = useState("Cyyrell Store");
@@ -90,16 +91,17 @@ export default function SettingsTab({ refreshKey: _refreshKey }: { refreshKey: n
       setMessage("Format QRIS harus PNG, JPG, atau WEBP.");
       return;
     }
-    if (file.size > 3 * 1024 * 1024) {
+    if (file.size > 20 * 1024 * 1024) {
       setIsError(true);
-      setMessage("Ukuran file QRIS maksimal 3MB.");
+      setMessage("Ukuran file QRIS maksimal 20MB.");
       return;
     }
     setUploading(true);
     setMessage("");
     try {
+      const optimized = await compressImage(file, { maxDim: 2000, maxBytes: 1024 * 1024 });
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", optimized);
       const res = await fetch("/api/cyyrell/settings/qris", { method: "POST", body: fd });
       const json = await res.json();
       if (json.ok) {

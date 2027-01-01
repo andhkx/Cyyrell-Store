@@ -25,6 +25,7 @@ export default function PasangPage() {
   const appName = isAdmin ? "Cyyrell Admin" : "Cyyrell Store";
   const targetPath = isAdmin ? "/cyyrell" : "/";
   const shareUrl = `${origin || SITE_URL}/pasang?app=${app}`;
+  const apkUrl = "/downloads/cyyrell-admin.apk";
 
   const copyLink = async () => {
     try {
@@ -62,7 +63,9 @@ export default function PasangPage() {
         </Link>
         <div>
           <h1 className="text-lg font-extrabold text-ink">Pasang Aplikasi</h1>
-          <p className="text-[11px] text-muted">Cyyrell Store & Cyyrell Admin (PWA)</p>
+          <p className="text-[11px] text-muted">
+            {isAdmin ? "Cyyrell Admin (APK Android) & Cyyrell Store (PWA)" : "Cyyrell Store (PWA) & Cyyrell Admin"}
+          </p>
         </div>
       </header>
 
@@ -77,13 +80,23 @@ export default function PasangPage() {
           <div className="min-w-0">
             <p className="text-base font-extrabold text-ink">{appName}</p>
             <p className="text-xs leading-5 text-muted">
-              Aplikasi web resmi (PWA). Bisa dipasang di layar utama, isinya tetap web Cyyrell.
+              {isAdmin
+                ? "Aplikasi Android resmi admin (.apk). Langsung terbuka ke panel admin Cyyrell Store."
+                : "Aplikasi web resmi (PWA). Bisa dipasang di layar utama, isinya tetap web Cyyrell."}
             </p>
           </div>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          <Link href={targetPath} className="btn-pink flex items-center gap-1.5 px-5 py-2.5 text-sm">
+          {isAdmin ? (
+            <a href={apkUrl} download="cyyrell-admin.apk" className="btn-pink flex items-center gap-1.5 px-5 py-2.5 text-sm">
+              <Download size={15} /> Download APK Admin
+            </a>
+          ) : null}
+          <Link
+            href={targetPath}
+            className={`${isAdmin ? "btn-soft" : "btn-pink"} flex items-center gap-1.5 px-5 py-2.5 text-sm`}
+          >
             <Download size={15} /> Buka {appName}
           </Link>
           <button onClick={shareLink} className="btn-soft flex items-center gap-1.5 px-4 py-2.5 text-xs">
@@ -97,22 +110,31 @@ export default function PasangPage() {
         <div className="mt-3 rounded-2xl border border-line bg-surface-soft px-3 py-2">
           <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Link untuk dibagikan</p>
           <code className="mt-0.5 block break-all font-mono text-[11px] text-ink">{shareUrl}</code>
+          {isAdmin ? (
+            <>
+              <p className="mt-2 text-[10px] font-bold uppercase tracking-wide text-muted">Link file APK</p>
+              <code className="mt-0.5 block break-all font-mono text-[11px] text-ink">
+                {origin || SITE_URL}
+                {apkUrl}
+              </code>
+            </>
+          ) : null}
         </div>
       </section>
 
       <section className="card mt-4 p-5">
         <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-ink">
-          <Smartphone size={15} /> Cara Pasang di HP
+          <Smartphone size={15} /> {isAdmin ? "Cara Pasang APK Admin (Android)" : "Cara Pasang di HP"}
         </h2>
         <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
           {(
             [
-              { id: "android", label: "Android (Chrome / Edge)" },
+              { id: "android", label: isAdmin ? "Android (APK)" : "Android (Chrome / Edge)" },
               { id: "ios", label: "iPhone / iPad (Safari)" },
             ] as const
           ).map((g) => {
             const active = os === g.id || (os === "other" && g.id === "android");
-            const list = g.id === "ios" ? stepsIos : stepsAndroid;
+            const list = g.id === "ios" ? stepsIos : isAdmin ? stepsApk : stepsAndroid;
             return (
               <div
                 key={g.id}
@@ -136,9 +158,9 @@ export default function PasangPage() {
           })}
         </div>
         <p className="mt-3 rounded-xl bg-surface-soft px-3 py-2 text-[11px] leading-5 text-muted">
-          Kalau tombol pasang tidak muncul otomatis: pastikan kamu membuka link lewat browser Chrome/Edge (Android) atau
-          Safari (iPhone), bukan browser di dalam aplikasi WhatsApp/Instagram/TikTok, dan jangan pakai mode incognito.
-          Setelah terpasang, buka aplikasi dari ikon di layar utama.
+          {isAdmin
+            ? "APK hanya untuk Android. Kalau muncul peringatan \"instal aplikasi tidak dikenal\", pilih Izinkan dari sumber ini karena APK diunduh langsung dari situs resmi Cyyrell. Untuk iPhone, pakai Safari lalu Tambahkan ke Layar Utama."
+            : "Kalau tombol pasang tidak muncul otomatis: pastikan kamu membuka link lewat browser Chrome/Edge (Android) atau Safari (iPhone), bukan browser di dalam aplikasi WhatsApp/Instagram/TikTok, dan jangan pakai mode incognito. Setelah terpasang, buka aplikasi dari ikon di layar utama."}
         </p>
       </section>
 
@@ -156,6 +178,13 @@ export default function PasangPage() {
     </main>
   );
 }
+
+const stepsApk = [
+  "Tap tombol \"Download APK Admin\" di atas.",
+  "Buka file cyyrell-admin.apk yang sudah terunduh (cek notifikasi atau folder Download).",
+  "Kalau diminta, izinkan \"Instal aplikasi tidak dikenal\" untuk browser/file manager.",
+  "Tap Instal, lalu buka aplikasi Cyyrell Admin dan login pakai akun admin.",
+];
 
 const stepsAndroid = [
   "Buka link ini di Chrome atau Edge (bukan browser dalam aplikasi seperti WhatsApp/Instagram).",

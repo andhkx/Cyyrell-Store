@@ -21,7 +21,7 @@ import {
   Zap,
 } from "lucide-react";
 import { rupiah, isEmail } from "@/lib/format";
-import { SITE_URL } from "@/lib/site";
+import { SITE_URL, TURNSTILE_SITE_KEY } from "@/lib/site";
 import TurnstileWidget from "@/components/TurnstileWidget";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { EVENT_STORE, TOPIC_STORE } from "@/lib/realtime";
@@ -157,7 +157,7 @@ function SwipeRow({ children }: { children: React.ReactNode[] }) {
   );
 }
 
-const TURNSTILE_ENABLED = !!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+const TURNSTILE_ENABLED = !!TURNSTILE_SITE_KEY;
 
 export default function HomePage() {
   const router = useRouter();

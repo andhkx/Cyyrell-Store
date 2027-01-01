@@ -123,7 +123,7 @@ export default function AdminLoginPage() {
           href="/pasang?app=admin"
           className="mt-3 flex items-center justify-center gap-1.5 text-[11px] font-bold text-accent hover:underline"
         >
-          Pasang aplikasi admin di layar utama
+          Download APK Admin / Pasang aplikasi admin
         </Link>
       </div>
     </main>

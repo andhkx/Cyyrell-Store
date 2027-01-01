@@ -46,6 +46,6 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|assets/|sw.js|manifest\\.webmanifest|manifest-admin\\.webmanifest).*)",
+    "/((?!_next/static|_next/image|favicon.ico|assets/|downloads/|sw.js|manifest\\.webmanifest|manifest-admin\\.webmanifest).*)",
   ],
 };
