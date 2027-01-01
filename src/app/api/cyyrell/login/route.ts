@@ -5,7 +5,7 @@ import {
   createSessionToken,
   timingSafeEqualStr,
 } from "@/lib/admin";
-import { clientIp, rateLimit, sha256Hex, verifyTurnstile } from "@/lib/security";
+import { clientIp, rateLimit, sha256Hex } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -33,9 +33,6 @@ export async function POST(req: Request) {
       const userLimit = await rateLimit(`admin-login:user:${username.toLowerCase()}`, 12, 600);
       if (!userLimit.ok) return loginLimited(userLimit.retryAfter);
     }
-
-    const human = await verifyTurnstile(body?.turnstileToken, ip);
-    if (!human) return NextResponse.json({ ok: false, error: "TURNSTILE_FAILED" }, { status: 400 });
 
     const expectedUser = process.env.ADMIN_USERNAME;
     const expectedPass = process.env.ADMIN_PASSWORD;

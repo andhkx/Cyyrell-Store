@@ -157,6 +157,8 @@ function SwipeRow({ children }: { children: React.ReactNode[] }) {
   );
 }
 
+const TURNSTILE_ENABLED = !!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+
 export default function HomePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -362,6 +364,8 @@ export default function HomePage() {
           QTY_INVALID: "Jumlah tidak valid.",
           INSUFFICIENT_STOCK: "Stok habis atau tidak mencukupi.",
           PRODUCT_NOT_FOUND: "Produk tidak tersedia.",
+          TURNSTILE_FAILED: "Verifikasi keamanan gagal atau kedaluwarsa. Selesaikan verifikasi lalu coba lagi.",
+          TOO_MANY_REQUESTS: "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.",
         };
         setError(map[json.error] ?? "Gagal membuat pesanan. Coba lagi.");
         setTurnstileToken("");
@@ -886,9 +890,12 @@ export default function HomePage() {
                 ) : null}
 
                 <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
+                {TURNSTILE_ENABLED && !turnstileToken ? (
+                  <p className="text-center text-[11px] text-muted">Selesaikan verifikasi keamanan di atas dulu.</p>
+                ) : null}
                 <button
                   onClick={submitOrder}
-                  disabled={submitting || selectedVariant.stock <= 0}
+                  disabled={submitting || selectedVariant.stock <= 0 || (TURNSTILE_ENABLED && !turnstileToken)}
                   className="btn-pink flex w-full items-center justify-center gap-2 py-3 text-sm"
                 >
                   {submitting ? "Membuat Invoice..." : `Lanjut ke Pembayaran ${payLabel}`}

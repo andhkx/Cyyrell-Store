@@ -4,15 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import HeartOutlineLoader from "@/components/HeartOutlineLoader";
-import TurnstileWidget from "@/components/TurnstileWidget";
 
 export default function AdminLoginPage() {
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState("");
-  const [turnstileKey, setTurnstileKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -25,7 +22,7 @@ export default function AdminLoginPage() {
       const res = await fetch("/api/cyyrell/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.trim(), password, turnstileToken }),
+        body: JSON.stringify({ username: username.trim(), password }),
       });
       const json = await res.json();
       if (!json.ok) {
@@ -36,8 +33,6 @@ export default function AdminLoginPage() {
         } else {
           setError("Login gagal. Coba lagi.");
         }
-        setTurnstileToken("");
-        setTurnstileKey((k) => k + 1);
         return;
       }
       router.replace("/cyyrell");
@@ -104,8 +99,6 @@ export default function AdminLoginPage() {
               </button>
             </div>
           </div>
-
-          <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
 
           {error ? (
             <p className="rounded-xl border border-[#e68bbe] bg-[#ffe3ef] px-3 py-2 text-xs font-semibold text-[#8a2545]">

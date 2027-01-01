@@ -1,6 +1,6 @@
 /** URL publik situs. Ganti lewat env NEXT_PUBLIC_SITE_URL saat domain custom sudah aktif. */
 export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || "https://cyyrellstore.andhikaputrach273.workers.dev"
+  process.env.NEXT_PUBLIC_SITE_URL || "https://cyyrell.web.id"
 ).replace(/\/+$/, "");
 
 export const SITE_KEYWORDS = [

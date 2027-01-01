@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Copy, Download, Share2, Smartphone } from "lucide-react";
+import { SITE_URL } from "@/lib/site";
 
 type AppKind = "admin" | "store";
 type OsKind = "android" | "ios" | "other";
@@ -23,7 +24,7 @@ export default function PasangPage() {
   const isAdmin = app === "admin";
   const appName = isAdmin ? "Cyyrell Admin" : "Cyyrell Store";
   const targetPath = isAdmin ? "/cyyrell" : "/";
-  const shareUrl = `${origin || "https://cyyrellstore.andhikaputrach273.workers.dev"}/pasang?app=${app}`;
+  const shareUrl = `${origin || SITE_URL}/pasang?app=${app}`;
 
   const copyLink = async () => {
     try {

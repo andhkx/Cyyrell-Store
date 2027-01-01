@@ -3,6 +3,17 @@ import { ADMIN_COOKIE, verifySessionToken } from "@/lib/admin";
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // Domain lama (workers.dev) & www dialihkan permanen ke domain utama.
+  const host = (req.headers.get("host") || req.nextUrl.hostname).split(":")[0].toLowerCase();
+  if (host.endsWith(".workers.dev") || host === "www.cyyrell.web.id") {
+    const url = req.nextUrl.clone();
+    url.protocol = "https:";
+    url.host = "cyyrell.web.id";
+    url.port = "";
+    return NextResponse.redirect(url, 308);
+  }
+
   const token = req.cookies.get(ADMIN_COOKIE)?.value;
   const ok = await verifySessionToken(token);
 
@@ -35,12 +46,6 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
-    "/cyyrell",
-    "/cyyrell/:path*",
-    "/cyyrell-login",
-    "/api/cyyrell/:path*",
-    "/cyyrells",
-    "/cyyrells/:path*",
-    "/cyyrells-login",
+    "/((?!_next/static|_next/image|favicon.ico|assets/|sw.js|manifest\\.webmanifest|manifest-admin\\.webmanifest).*)",
   ],
 };
