@@ -68,6 +68,15 @@ export async function POST(req: Request) {
     }
     if (!order) return NextResponse.json({ ok: false, error: "INVOICE_GENERATION_FAILED" }, { status: 500 });
 
+    // Tahan (RESERVED) kode untuk order ini; lepas otomatis kalau ditolak/kedaluwarsa.
+    const { error: reserveErr } = await db.rpc("reserve_order_codes", { p_order_id: order.id });
+    if (reserveErr) {
+      await db.from("orders").delete().eq("id", order.id);
+      if ((reserveErr.message || "").includes("INSUFFICIENT_STOCK"))
+        return NextResponse.json({ ok: false, error: "INSUFFICIENT_STOCK" }, { status: 409 });
+      throw reserveErr;
+    }
+
     await broadcast(TOPIC_ADMIN, EVENT_ADMIN, { type: "new_order" });
 
     return NextResponse.json({ ok: true, invoice_code: order.invoice_code });

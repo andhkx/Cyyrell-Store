@@ -250,3 +250,165 @@ input[type="number"]::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
+
+/* ---------- ambient blobs ---------- */
+.ambient-blob {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(46px);
+  opacity: 0.55;
+  animation: blob-drift 14s ease-in-out infinite alternate;
+}
+@keyframes blob-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(22px, -18px, 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-18px, 14px, 0) scale(0.96);
+  }
+}
+
+/* ---------- swipe row: 1 kartu di tengah, yang lain mengecil ---------- */
+.swipe-row {
+  --card-w: min(72vw, 320px);
+  display: flex;
+  gap: 0.8rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-inline: calc((100% - var(--card-w)) / 2);
+  padding-top: 0.35rem;
+  padding-bottom: 0.9rem;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.swipe-row::-webkit-scrollbar {
+  display: none;
+}
+.swipe-card {
+  flex: 0 0 var(--card-w);
+  width: var(--card-w);
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+/* ---------- marquee pemberitahuan / trust ---------- */
+.marquee-wrap {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-x 30s linear infinite;
+  will-change: transform;
+}
+.marquee-wrap:hover .marquee-track {
+  animation-play-state: paused;
+}
+.marquee-group {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding-right: 0.6rem;
+}
+@keyframes marquee-x {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ---------- playful motion ---------- */
+.float-soft {
+  animation: float-soft 4.5s ease-in-out infinite;
+}
+@keyframes float-soft {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.pulse-glow {
+  animation: pulse-glow 2.6s ease-in-out infinite;
+}
+@keyframes pulse-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(230, 139, 190, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(230, 139, 190, 0);
+  }
+}
+.card-float {
+  animation: card-bob 5.6s ease-in-out infinite;
+}
+@keyframes card-bob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -4px;
+  }
+}
+.shine-sweep {
+  position: relative;
+  overflow: hidden;
+}
+.shine-sweep::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.4) 45%, transparent 65%);
+  transform: translateX(-120%);
+  animation: shine-sweep 4.8s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes shine-sweep {
+  0%,
+  55% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(130%);
+  }
+}
+.hero-gradient {
+  background: linear-gradient(120deg, #ffe9f4, #f7bfdf, #fde4f2, #f2a9d2);
+  background-size: 260% 260%;
+  animation: hero-gradient 9s ease infinite;
+}
+@keyframes hero-gradient {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track,
+  .ambient-blob,
+  .float-soft,
+  .pulse-glow,
+  .card-float,
+  .shine-sweep::after,
+  .hero-gradient,
+  .petal {
+    animation: none !important;
+  }
+}

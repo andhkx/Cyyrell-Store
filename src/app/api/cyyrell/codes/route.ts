@@ -1,20 +1,47 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { broadcast, EVENT_ADMIN, EVENT_STORE, TOPIC_ADMIN, TOPIC_STORE } from "@/lib/realtime";
+import { gsDays, isGsProduct, matchRoleProduct, rawPrefix, type CodeProduct } from "@/lib/codes";
 
 export const dynamic = "force-dynamic";
 
 const MAX_BATCH = 2000;
+const PER_PAGE = 10;
+const STATUSES = ["AVAILABLE", "RESERVED", "SOLD"];
+
+type ProductRow = CodeProduct & { price: number; is_active: boolean; sort_order: number };
+
+async function loadCatalog(db: ReturnType<typeof supabaseAdmin>) {
+  const [catsRes, prodsRes] = await Promise.all([
+    db.from("categories").select("id,name,slug,sort_order").order("sort_order"),
+    db.from("products").select("id,name,slug,price,is_active,sort_order,category_id").order("sort_order"),
+  ]);
+  if (catsRes.error) throw catsRes.error;
+  if (prodsRes.error) throw prodsRes.error;
+  const catMap = new Map<string, { name: string; slug: string }>();
+  for (const c of catsRes.data ?? []) catMap.set(c.id, { name: c.name, slug: c.slug });
+  const products: ProductRow[] = (prodsRes.data ?? []).map((p) => {
+    const cat = catMap.get(p.category_id);
+    return { ...p, category_name: cat?.name ?? "", category_slug: cat?.slug ?? "" };
+  });
+  return products;
+}
 
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
+    const category = url.searchParams.get("category") === "gs" ? "gs" : "role";
     const productId = url.searchParams.get("product_id") ?? "";
-    const db = supabaseAdmin();
+    const status = (url.searchParams.get("status") ?? "").toUpperCase();
+    const page = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
 
-    const [allRes, productsRes] = await Promise.all([
+    const db = supabaseAdmin();
+    // Lepas kode RESERVED dari order kedaluwarsa (lazy) supaya status Menunggu akurat.
+    await db.rpc("release_expired_order_codes");
+
+    const [products, allRes] = await Promise.all([
+      loadCatalog(db),
       db.from("product_codes").select("product_id,status"),
-      db.from("products").select("id,name,price,is_active,sort_order").order("sort_order"),
     ]);
     if (allRes.error) throw allRes.error;
 
@@ -25,23 +52,56 @@ export async function GET(req: Request) {
       if (summary[row.product_id][st] !== undefined) summary[row.product_id][st] += 1;
     }
 
-    let codes: Array<{ id: string; code: string; status: string; created_at: string; sold_at: string | null }> = [];
-    if (productId) {
-      const { data, error } = await db
+    const catProducts = products.filter((p) => (category === "gs" ? isGsProduct(p) : !isGsProduct(p)));
+    const targetIds =
+      productId && catProducts.some((p) => p.id === productId)
+        ? [productId]
+        : catProducts.map((p) => p.id);
+
+    const scopeSummary = { AVAILABLE: 0, RESERVED: 0, SOLD: 0 };
+    for (const id of targetIds) {
+      const s = summary[id];
+      if (!s) continue;
+      scopeSummary.AVAILABLE += s.AVAILABLE;
+      scopeSummary.RESERVED += s.RESERVED;
+      scopeSummary.SOLD += s.SOLD;
+    }
+
+    let codes: Array<{
+      id: string;
+      product_id: string;
+      product_name: string;
+      code: string;
+      status: string;
+      created_at: string;
+      sold_at: string | null;
+    }> = [];
+    let total = 0;
+
+    if (targetIds.length > 0) {
+      let query = db
         .from("product_codes")
-        .select("id,code,status,created_at,sold_at")
-        .eq("product_id", productId)
-        .order("created_at", { ascending: false })
-        .limit(500);
+        .select("id,product_id,code,status,created_at,sold_at", { count: "exact" })
+        .in("product_id", targetIds)
+        .order("created_at", { ascending: false });
+      if (STATUSES.includes(status)) query = query.eq("status", status);
+      const from = (page - 1) * PER_PAGE;
+      const { data, error, count } = await query.range(from, from + PER_PAGE - 1);
       if (error) throw error;
-      codes = data ?? [];
+      total = count ?? 0;
+      const names = new Map(products.map((p) => [p.id, p.name]));
+      codes = (data ?? []).map((c) => ({ ...c, product_name: names.get(c.product_id) ?? "Produk" }));
     }
 
     return NextResponse.json({
       ok: true,
-      products: productsRes.data ?? [],
+      products,
       summary,
+      scope_summary: scopeSummary,
       codes,
+      total,
+      page,
+      per_page: PER_PAGE,
     });
   } catch (e) {
     console.error("GET /api/cyyrell/codes", e);
@@ -52,8 +112,12 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => null);
-    const product_id = String(body?.product_id ?? "");
-    if (!product_id) return NextResponse.json({ ok: false, error: "PRODUCT_REQUIRED" }, { status: 400 });
+    const category = body?.category === "gs" ? "gs" : body?.category === "role" ? "role" : "";
+    const legacyProductId = String(body?.product_id ?? "");
+    const days = Number(body?.days ?? 0);
+
+    if (!category && !legacyProductId)
+      return NextResponse.json({ ok: false, error: "CATEGORY_REQUIRED" }, { status: 400 });
 
     const raw: string[] = Array.isArray(body?.codes)
       ? body.codes.map((c: unknown) => String(c))
@@ -62,7 +126,7 @@ export async function POST(req: Request) {
     const list: string[] = [];
     const seen = new Set<string>();
     for (const r of raw) {
-      const code = r.trim();
+      const code = r.trim().toUpperCase();
       if (!code || seen.has(code)) continue;
       if (code.length > 500) continue;
       seen.add(code);
@@ -74,10 +138,51 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "TOO_MANY_CODES", max: MAX_BATCH }, { status: 400 });
 
     const db = supabaseAdmin();
-    const { data: prod } = await db.from("products").select("id").eq("id", product_id).maybeSingle();
-    if (!prod) return NextResponse.json({ ok: false, error: "PRODUCT_NOT_FOUND" }, { status: 404 });
+    const products = await loadCatalog(db);
 
-    const rows = list.map((code) => ({ product_id, code, status: "AVAILABLE" as const }));
+    const rows: Array<{ product_id: string; code: string; status: "AVAILABLE" }> = [];
+    const unknown: string[] = [];
+    const breakdown: Record<string, number> = {};
+    const addRow = (product: CodeProduct, code: string) => {
+      rows.push({ product_id: product.id, code, status: "AVAILABLE" });
+      breakdown[product.name] = (breakdown[product.name] ?? 0) + 1;
+    };
+
+    if (category === "gs") {
+      if (!Number.isInteger(days) || days <= 0)
+        return NextResponse.json({ ok: false, error: "GS_DURATION_REQUIRED" }, { status: 400 });
+      const target = products.find((p) => isGsProduct(p) && gsDays(p) === days);
+      if (!target)
+        return NextResponse.json({ ok: false, error: "GS_DURATION_NOT_FOUND" }, { status: 404 });
+      for (const code of list) {
+        if (rawPrefix(code) === "GLOBAL") addRow(target, code);
+        else unknown.push(code);
+      }
+    } else if (category === "role") {
+      for (const code of list) {
+        const product = matchRoleProduct(code, products);
+        if (product) addRow(product, code);
+        else unknown.push(code);
+      }
+    } else {
+      // Kompatibilitas lama: product_id dikirim langsung.
+      const target = products.find((p) => p.id === legacyProductId);
+      if (!target) return NextResponse.json({ ok: false, error: "PRODUCT_NOT_FOUND" }, { status: 404 });
+      for (const code of list) addRow(target, code);
+    }
+
+    if (rows.length === 0) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: unknown.length ? "NO_RECOGNIZED_CODES" : "CODES_EMPTY",
+          unknownCount: unknown.length,
+          unknownSamples: unknown.slice(0, 5),
+        },
+        { status: 400 },
+      );
+    }
+
     const { data, error } = await db
       .from("product_codes")
       .upsert(rows, { onConflict: "code", ignoreDuplicates: true })
@@ -92,7 +197,15 @@ export async function POST(req: Request) {
       broadcast(TOPIC_ADMIN, EVENT_ADMIN, { type: "codes_update" }),
     ]);
 
-    return NextResponse.json({ ok: true, inserted, skipped, total: list.length });
+    return NextResponse.json({
+      ok: true,
+      inserted,
+      skipped,
+      total: list.length,
+      unknownCount: unknown.length,
+      unknownSamples: unknown.slice(0, 5),
+      breakdown,
+    });
   } catch (e) {
     console.error("POST /api/cyyrell/codes", e);
     return NextResponse.json({ ok: false, error: "SERVER_ERROR" }, { status: 500 });
@@ -108,11 +221,11 @@ export async function DELETE(req: Request) {
       .from("product_codes")
       .delete()
       .eq("id", id)
-      .neq("status", "SOLD")
+      .eq("status", "AVAILABLE")
       .select("id");
     if (error) throw error;
     if (!data || data.length === 0)
-      return NextResponse.json({ ok: false, error: "CODE_SOLD_OR_NOT_FOUND" }, { status: 409 });
+      return NextResponse.json({ ok: false, error: "CODE_LOCKED_OR_NOT_FOUND" }, { status: 409 });
 
     await Promise.all([
       broadcast(TOPIC_STORE, EVENT_STORE, {}),

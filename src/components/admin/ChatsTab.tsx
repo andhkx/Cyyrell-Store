@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageSquare, Send } from "lucide-react";
 import type { AdminMessage, AdminRoom } from "./types";
+import Pagination from "./Pagination";
 
 function timeShort(iso: string) {
   const d = new Date(iso);
@@ -22,6 +23,7 @@ export default function ChatsTab({ refreshKey }: { refreshKey: number }) {
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [page, setPage] = useState(1);
   const selectedRef = useRef<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -107,6 +109,10 @@ export default function ChatsTab({ refreshKey }: { refreshKey: number }) {
     }
   };
 
+  const PER_PAGE = 10;
+  const pages = Math.max(1, Math.ceil(rooms.length / PER_PAGE));
+  const safePage = Math.min(page, pages);
+  const visibleRooms = rooms.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
   const selectedRoom = rooms.find((r) => r.id === selectedId) ?? null;
 
   return (
@@ -129,7 +135,7 @@ export default function ChatsTab({ refreshKey }: { refreshKey: number }) {
           ) : rooms.length === 0 ? (
             <p className="p-5 text-center text-xs text-muted">Belum ada percakapan masuk.</p>
           ) : (
-            rooms.map((r) => (
+            visibleRooms.map((r) => (
               <button
                 key={r.id}
                 onClick={() => selectRoom(r.id)}
@@ -160,6 +166,9 @@ export default function ChatsTab({ refreshKey }: { refreshKey: number }) {
               </button>
             ))
           )}
+        </div>
+        <div className="border-t border-line bg-surface-soft px-3">
+          <Pagination page={safePage} total={rooms.length} perPage={PER_PAGE} onChange={setPage} label="percakapan" />
         </div>
       </div>
 

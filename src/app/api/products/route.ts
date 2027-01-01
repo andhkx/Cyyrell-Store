@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const db = supabaseAdmin();
+    await db.rpc("release_expired_order_codes");
     const [cats, prods, codes, settings] = await Promise.all([
       db.from("categories").select("id,name,slug,sort_order").eq("is_active", true).order("sort_order"),
       db

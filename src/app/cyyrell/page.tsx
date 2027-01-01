@@ -24,6 +24,7 @@ import {
   setChimeMuted,
 } from "@/lib/notify";
 import type { AdminTab } from "@/components/admin/types";
+import InstallAppButton from "@/components/InstallAppButton";
 import OverviewTab from "@/components/admin/OverviewTab";
 import OrdersTab from "@/components/admin/OrdersTab";
 import ProductsTab from "@/components/admin/ProductsTab";
@@ -71,13 +72,13 @@ export default function AdminPage() {
         const type = (msg.payload as { type?: string } | undefined)?.type;
         setRefreshKey((k) => k + 1);
         if (type === "new_order") {
-          playChime();
+          playChime("admin");
           fireNotification("Pesanan Baru — Cyyrell Store", "Ada pesanan baru masuk. Cek tab Pesanan.", "/cyyrell", "cyy-admin-order");
         } else if (type === "new_proof") {
-          playChime();
+          playChime("admin");
           fireNotification("Bukti Pembayaran Baru", "Pembeli mengunggah bukti pembayaran. Segera verifikasi.", "/cyyrell", "cyy-admin-proof");
         } else if (type === "new_chat") {
-          playChime();
+          playChime("admin");
           fireNotification("Pesan Chat Baru", "Ada pesan baru dari pembeli di Live Chat.", "/cyyrell", "cyy-admin-chat");
         }
       })
@@ -122,6 +123,7 @@ export default function AdminPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <InstallAppButton compact />
           <button
             onClick={toggleNotif}
             title={notifPerm === "granted" ? "Notifikasi aktif" : "Aktifkan notifikasi"}

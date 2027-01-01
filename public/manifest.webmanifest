@@ -1,0 +1,33 @@
+{
+  "name": "Cyyrell Store — Kode Aktivasi Jester Project",
+  "short_name": "Cyyrell Store",
+  "description": "Toko digital kode aktivasi Jester Project: Role & Global Sender. Verifikasi cepat via QRIS.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fde4f2",
+  "theme_color": "#fde4f2",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

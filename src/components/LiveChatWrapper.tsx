@@ -81,7 +81,7 @@ export default function LiveChatWrapper() {
         const shouldAlert = !openRef.current || document.visibilityState === "hidden";
         if (shouldAlert) {
           setUnread((u) => u + freshAdmin.length);
-          playChime();
+          playChime("user");
           const last = freshAdmin[freshAdmin.length - 1];
           fireNotification("Balasan Admin — Cyyrell Store", last.message.slice(0, 120), pathname || "/", "cyy-chat");
         }

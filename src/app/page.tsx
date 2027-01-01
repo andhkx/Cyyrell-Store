@@ -1,12 +1,28 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { GalleryHorizontal, LayoutGrid, Minus, Plus, ShieldCheck, ShoppingBag, Sparkles, X, Zap } from "lucide-react";
+import {
+  BadgeCheck,
+  GalleryHorizontal,
+  Headphones,
+  LayoutGrid,
+  Lock,
+  Minus,
+  Plus,
+  ReceiptText,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  Star,
+  X,
+  Zap,
+} from "lucide-react";
 import { rupiah, isEmail } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { EVENT_STORE, TOPIC_STORE } from "@/lib/realtime";
+import InstallAppButton from "@/components/InstallAppButton";
 
 type Category = { id: string; name: string; slug: string; sort_order: number };
 type Product = {
@@ -21,6 +37,115 @@ type Product = {
   stock: number;
 };
 type Settings = { store_name?: string; announcement?: string; qris_merchant_name?: string };
+type Variant = Product & { days: number | null };
+type DisplayItem = {
+  key: string;
+  title: string;
+  image: string;
+  note: string | null;
+  variants: Variant[];
+  isGroup: boolean;
+  minPrice: number;
+  maxPrice: number;
+  stock: number;
+  durationCount: number;
+};
+type Section = Category & { display: DisplayItem[] };
+
+function parseDays(p: Pick<Product, "name" | "slug">): number | null {
+  const mSlug = p.slug.toLowerCase().match(/^gs-(\d+)h$/);
+  if (mSlug) return Number(mSlug[1]);
+  const mName = p.name.match(/(\d+)\s*(?:h|hari)\b/i);
+  return mName ? Number(mName[1]) : null;
+}
+
+function hashString(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+/** Baris geser: kartu aktif selalu di tengah, kartu lain mengecil. */
+function SwipeRow({ children }: { children: React.ReactNode[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+
+  const update = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const center = el.scrollLeft + el.clientWidth / 2;
+    let best = 0;
+    let bestDist = Infinity;
+    Array.from(el.children).forEach((node, i) => {
+      const c = node as HTMLElement;
+      const cx = c.offsetLeft + c.offsetWidth / 2;
+      const d = Math.abs(cx - center);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    });
+    setActive(best);
+  }, []);
+
+  useEffect(() => {
+    update();
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(update);
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", update);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", update);
+      ro?.disconnect();
+    };
+  }, [update]);
+
+  const focusIndex = (i: number) => {
+    const el = ref.current;
+    if (!el) return;
+    const c = el.children[i] as HTMLElement | undefined;
+    if (!c) return;
+    el.scrollTo({
+      left: c.offsetLeft - (el.clientWidth - c.offsetWidth) / 2,
+      behavior: "smooth",
+    });
+  };
+
+  return (
+    <div ref={ref} className="swipe-row" aria-label="Daftar produk geser">
+      {children.map((child, i) => (
+        <div
+          key={i}
+          className="swipe-card cursor-pointer"
+          onClickCapture={(e) => {
+            if (i !== active) {
+              e.preventDefault();
+              e.stopPropagation();
+              focusIndex(i);
+            }
+          }}
+          style={{
+            transform: i === active ? "scale(1)" : "scale(0.86)",
+            opacity: i === active ? 1 : 0.72,
+            transition: "transform .35s cubic-bezier(.2,.8,.2,1), opacity .3s ease",
+            transformOrigin: "center",
+          }}
+        >
+          {child}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function HomePage() {
   const router = useRouter();
@@ -29,7 +154,8 @@ export default function HomePage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [settings, setSettings] = useState<Settings>({});
   const [view, setView] = useState<"grid" | "swipe">("grid");
-  const [selected, setSelected] = useState<Product | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedVariantId, setSelectedVariantId] = useState("");
   const [qty, setQty] = useState(1);
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
@@ -44,8 +170,6 @@ export default function HomePage() {
         setCategories(json.categories ?? []);
         setProducts(json.products ?? []);
         setSettings(json.settings ?? {});
-        // keep selected product stock fresh
-        setSelected((prev) => (prev ? (json.products ?? []).find((p: Product) => p.id === prev.id) ?? null : null));
       }
     } catch {
       // ignore
@@ -80,35 +204,129 @@ export default function HomePage() {
     };
   }, [load]);
 
-  const sections = useMemo(
-    () =>
-      [...categories]
-        .sort((a, b) => a.sort_order - b.sort_order)
-        .map((c) => ({ ...c, items: products.filter((p) => p.category_id === c.id) }))
-        .filter((s) => s.items.length > 0),
-    [categories, products],
-  );
+  const sections: Section[] = useMemo(() => {
+    const sortedCats = [...categories].sort((a, b) => a.sort_order - b.sort_order);
+    const out: Section[] = [];
+    for (const cat of sortedCats) {
+      const items = products
+        .filter((p) => p.category_id === cat.id)
+        .sort((a, b) => a.sort_order - b.sort_order || a.price - b.price);
+      if (items.length === 0) continue;
+      const isGs =
+        cat.slug.toLowerCase() === "lainnya" ||
+        /global\s*sender/i.test(cat.name) ||
+        items.every((p) => /^gs-\d+h$/i.test(p.slug));
 
-  const openProduct = (p: Product) => {
-    setSelected(p);
+      if (isGs) {
+        const variants: Variant[] = items
+          .map((p) => ({ ...p, days: parseDays(p) }))
+          .sort((a, b) => (a.days ?? 9999) - (b.days ?? 9999) || a.price - b.price);
+        const inStock = variants.filter((v) => v.stock > 0);
+        const pricePool = inStock.length > 0 ? inStock : variants;
+        const prices = pricePool.map((v) => v.price);
+        const first = variants[0];
+        out.push({
+          ...cat,
+          display: [
+            {
+              key: `cat-${cat.id}`,
+              title: "Global Sender",
+              image: first.badge_image || "/assets/global-sender.png",
+              note: first.note,
+              variants,
+              isGroup: true,
+              minPrice: Math.min(...prices),
+              maxPrice: Math.max(...prices),
+              stock: variants.reduce((sum, v) => sum + v.stock, 0),
+              durationCount: inStock.length,
+            },
+          ],
+        });
+        continue;
+      }
+
+      out.push({
+        ...cat,
+        display: items.map((p) => ({
+          key: `p-${p.id}`,
+          title: p.name,
+          image: p.badge_image || "/assets/Jester Project.png",
+          note: p.note,
+          variants: [{ ...p, days: null }],
+          isGroup: false,
+          minPrice: p.price,
+          maxPrice: p.price,
+          stock: p.stock,
+          durationCount: 0,
+        })),
+      });
+    }
+    return out;
+  }, [categories, products]);
+
+  const allDisplay = useMemo(() => sections.flatMap((s) => s.display), [sections]);
+
+  /** Angka "Terjual" default deterministik 5–20: makin murah makin banyak terjual. */
+  const soldMap = useMemo(() => {
+    const sorted = [...allDisplay].sort(
+      (a, b) => a.minPrice - b.minPrice || a.key.localeCompare(b.key),
+    );
+    const map: Record<string, number> = {};
+    let prev = 21;
+    sorted.forEach((item, i) => {
+      const base = sorted.length <= 1 ? 20 : 20 - (i * 15) / (sorted.length - 1);
+      let value = i === 0 ? 20 : Math.round(base + (hashString(item.key) % 3));
+      value = Math.min(prev, Math.max(5, Math.min(20, value)));
+      map[item.key] = value;
+      prev = value;
+    });
+    return map;
+  }, [allDisplay]);
+
+  const selectedItem = useMemo(
+    () => allDisplay.find((d) => d.key === selectedKey) ?? null,
+    [allDisplay, selectedKey],
+  );
+  const availableVariants = useMemo(
+    () => (selectedItem ? selectedItem.variants.filter((v) => v.stock > 0) : []),
+    [selectedItem],
+  );
+  const selectedVariant = useMemo(() => {
+    if (!selectedItem) return null;
+    return (
+      availableVariants.find((v) => v.id === selectedVariantId) ??
+      availableVariants[0] ??
+      null
+    );
+  }, [selectedItem, availableVariants, selectedVariantId]);
+
+  const openItem = (item: DisplayItem) => {
+    if (item.stock <= 0) return;
+    setSelectedKey(item.key);
+    const first = item.variants.find((v) => v.stock > 0) ?? item.variants[0];
+    setSelectedVariantId(first?.id ?? "");
     setQty(1);
     setError("");
   };
 
   const closeModal = () => {
     if (submitting) return;
-    setSelected(null);
+    setSelectedKey(null);
     setError("");
   };
 
   const submitOrder = async () => {
-    if (!selected || submitting) return;
+    if (!selectedItem || !selectedVariant || submitting) return;
+    if (selectedVariant.stock <= 0) {
+      setError("Stok habis. Pilih durasi lain.");
+      return;
+    }
     const cleanEmail = email.trim().toLowerCase();
     if (!isEmail(cleanEmail)) {
       setError("Masukkan email yang valid untuk menerima invoice & kode.");
       return;
     }
-    if (qty < 1 || qty > Math.min(20, selected.stock)) {
+    if (qty < 1 || qty > Math.min(20, selectedVariant.stock)) {
       setError("Jumlah tidak valid atau stok tidak cukup.");
       return;
     }
@@ -118,7 +336,7 @@ export default function HomePage() {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ product_id: selected.id, buyer_email: cleanEmail, qty }),
+        body: JSON.stringify({ product_id: selectedVariant.id, buyer_email: cleanEmail, qty }),
       });
       const json = await res.json();
       if (!json.ok) {
@@ -140,15 +358,16 @@ export default function HomePage() {
     }
   };
 
-  const renderCard = (p: Product, idx: number, swipe: boolean) => {
-    const out = p.stock <= 0;
+  const renderCard = (item: DisplayItem, idx: number, swipe: boolean, sold: number) => {
+    const out = item.stock <= 0;
+    const priceLabel =
+      item.isGroup && item.minPrice !== item.maxPrice
+        ? `${rupiah(item.minPrice)} – ${rupiah(item.maxPrice)}`
+        : rupiah(item.minPrice);
     return (
-      <motion.div
-        key={p.id}
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: Math.min(idx * 0.05, 0.3), duration: 0.35 }}
-        className={`card lift flex flex-col p-2.5 ${swipe ? "w-[86%] max-w-[420px] shrink-0 snap-center sm:w-[360px]" : ""}`}
+      <div
+        className="card lift reveal flex h-full flex-col p-2.5"
+        style={{ animationDelay: `${Math.min(idx * 60, 300)}ms` }}
       >
         <div
           className={`relative overflow-hidden rounded-2xl border border-line bg-surface ${
@@ -157,64 +376,95 @@ export default function HomePage() {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={p.badge_image || "/assets/Jester Project.png"}
-            alt={p.name}
+            src={item.image}
+            alt={item.title}
             loading="lazy"
-            className="h-full w-full object-cover transition duration-300 hover:scale-105"
+            className="h-full w-full object-contain p-1.5 transition duration-300 hover:scale-[1.03]"
           />
-          <span
-            className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-              out ? "bg-ink text-white" : "bg-surface-soft/95 text-accent"
-            }`}
-          >
-            {out ? "Habis" : `Stok ${p.stock}`}
-          </span>
         </div>
         <h3 className="mt-2.5 line-clamp-2 min-h-[2.4em] text-sm font-extrabold leading-tight text-ink">
-          {p.name}
+          {item.title}
         </h3>
-        <p className="mt-1 text-base font-extrabold text-accent">{rupiah(p.price)}</p>
+        <p className={`mt-1 text-[11px] font-semibold ${out ? "text-[#8a2545]" : "text-muted"}`}>
+          {out
+            ? "Stok habis"
+            : `Stok ${item.stock}${item.isGroup && item.durationCount > 0 ? ` · ${item.durationCount} durasi` : ""}`}
+        </p>
+        <p
+          className={`mt-1 font-extrabold leading-tight text-accent ${
+            item.isGroup && item.minPrice !== item.maxPrice ? "text-sm" : "text-base"
+          }`}
+        >
+          {priceLabel}
+        </p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-semibold text-muted">
+          <span className="inline-flex items-center text-[#e0a100]">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Star key={i} size={10} fill="currentColor" strokeWidth={0} />
+            ))}
+          </span>
+          <span className="font-bold text-ink">5.0</span>
+          <span>·</span>
+          <span>Terjual {sold}x</span>
+        </div>
         <button
-          onClick={() => openProduct(p)}
+          onClick={() => openItem(item)}
           disabled={out}
           className="btn-pink mt-2.5 w-full py-2 text-xs"
         >
-          {out ? "Stok Habis" : "Beli Sekarang"}
+          {out ? "Stok Habis" : item.isGroup ? "Pilih Durasi" : "Beli Sekarang"}
         </button>
-      </motion.div>
+      </div>
     );
   };
 
   const storeName = settings.store_name || "Cyyrell Store";
-  const maxQty = selected ? Math.max(1, Math.min(20, selected.stock)) : 1;
+  const maxQty = selectedVariant ? Math.max(1, Math.min(20, selectedVariant.stock)) : 1;
+
+  const trustItems = [
+    { icon: <ShieldCheck size={14} />, text: "Pembayaran resmi via QRIS" },
+    { icon: <ReceiptText size={14} />, text: "Invoice & kode tercatat aman" },
+    { icon: <BadgeCheck size={14} />, text: "ACC manual oleh admin" },
+    { icon: <Lock size={14} />, text: "Data pembeli tidak dibagikan" },
+    { icon: <Headphones size={14} />, text: "Bantuan cepat via Live Chat" },
+    { icon: <Sparkles size={14} />, text: "Kode original & bisa dilacak" },
+  ];
 
   return (
     <main className="mx-auto min-h-dvh w-full max-w-6xl px-4 pb-24 pt-5 md:px-8">
       {/* Header */}
-      <header className="reveal flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5">
-          <span className="grid h-10 w-10 place-items-center overflow-hidden rounded-2xl border border-line bg-surface-soft">
+      <header className="reveal flex items-center justify-between gap-2">
+        <Link href="/" className="flex min-w-0 items-center gap-2.5">
+          <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-2xl border border-line bg-surface-soft">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/assets/Jester Project.png" alt="Jester Project" className="h-full w-full object-cover" />
           </span>
-          <span className="leading-tight">
-            <span className="block text-base font-extrabold tracking-tight text-ink">{storeName}</span>
+          <span className="min-w-0 leading-tight">
+            <span className="block truncate text-base font-extrabold tracking-tight text-ink">{storeName}</span>
             <span className="block text-[11px] font-medium text-muted">Kode Aktivasi Jester Project</span>
           </span>
         </Link>
-        <nav className="flex items-center gap-2 text-xs font-semibold">
+        <nav className="flex shrink-0 items-center gap-2 text-xs font-semibold">
+          <InstallAppButton />
           <Link href="/lacak" className="btn-soft px-3.5 py-2">Lacak</Link>
         </nav>
       </header>
 
       {/* Hero */}
-      <section className="reveal mt-5 overflow-hidden rounded-[28px] border border-line bg-surface shadow-pink" style={{ animationDelay: "60ms" }}>
+      <section
+        className="reveal mt-5 overflow-hidden rounded-[28px] border border-line bg-surface shadow-pink"
+        style={{ animationDelay: "60ms" }}
+      >
+        <div className="hero-gradient h-1.5 w-full" />
         <div className="relative">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/assets/banner.jpg" alt="Jester Project" className="h-44 w-full object-cover sm:h-60 md:h-72" />
           <div className="absolute inset-0 bg-gradient-to-t from-[#4a2338cc] via-[#4a233855] to-transparent" />
+          <span className="float-soft absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-surface-soft/90 text-accent shadow-pink">
+            <Sparkles size={16} />
+          </span>
           <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6 md:p-8">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-soft/90 px-3 py-1 text-[11px] font-bold text-accent">
+            <span className="pulse-glow inline-flex items-center gap-1.5 rounded-full bg-surface-soft/90 px-3 py-1 text-[11px] font-bold text-accent">
               <Sparkles size={12} /> Verifikasi Cepat via QRIS
             </span>
             <h1 className="mt-2 max-w-xl text-2xl font-extrabold leading-tight text-white drop-shadow sm:text-3xl md:text-4xl">
@@ -234,7 +484,7 @@ export default function HomePage() {
           { icon: <ShieldCheck size={15} />, title: "Kode Aman", sub: "Terkirim setelah lunas" },
           { icon: <ShoppingBag size={15} />, title: "Tanpa Akun", sub: "Cukup email & invoice" },
         ].map((t) => (
-          <div key={t.title} className="card px-2 py-3">
+          <div key={t.title} className="card lift px-2 py-3">
             <span className="mx-auto grid h-8 w-8 place-items-center rounded-full bg-surface text-accent">{t.icon}</span>
             <p className="mt-1.5 text-[11px] font-bold text-ink sm:text-xs">{t.title}</p>
             <p className="text-[10px] text-muted">{t.sub}</p>
@@ -242,12 +492,33 @@ export default function HomePage() {
         ))}
       </div>
 
-      {settings.announcement ? (
-        <div className="reveal mt-4 rounded-2xl border border-line bg-surface px-4 py-3 text-xs font-medium leading-5 text-ink" style={{ animationDelay: "150ms" }}>
-          <span className="font-extrabold text-accent">Info: </span>
-          {settings.announcement}
+      {/* Marquee pemberitahuan / trust — looping ke kanan */}
+      <div
+        className="marquee-wrap reveal mt-4 rounded-3xl border border-line bg-surface-soft/80 py-3 shadow-pink"
+        style={{ animationDelay: "150ms" }}
+        aria-label="Informasi keamanan toko"
+      >
+        <div className="marquee-track">
+          {[0, 1].map((copy) => (
+            <div key={copy} className="marquee-group" aria-hidden={copy === 1}>
+              {settings.announcement ? (
+                <span className="card flex shrink-0 items-center gap-2 border-accent/50 bg-surface px-3.5 py-2 text-[11px] font-extrabold text-accent">
+                  <Sparkles size={13} /> Info: {settings.announcement}
+                </span>
+              ) : null}
+              {trustItems.map((t) => (
+                <span
+                  key={t.text}
+                  className="card flex shrink-0 items-center gap-2 px-3.5 py-2 text-[11px] font-bold text-ink"
+                >
+                  <span className="text-accent">{t.icon}</span>
+                  {t.text}
+                </span>
+              ))}
+            </div>
+          ))}
         </div>
-      ) : null}
+      </div>
 
       {/* Products: satu baris per kategori (Role & Global Sender) */}
       <section className="mt-7">
@@ -285,7 +556,7 @@ export default function HomePage() {
         </div>
 
         {loading && categories.length === 0 ? (
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="card overflow-hidden p-2.5">
                 <div className="skeleton aspect-square w-full rounded-2xl" />
@@ -297,23 +568,27 @@ export default function HomePage() {
           </div>
         ) : sections.length === 0 ? (
           <div className="card mt-4 p-8 text-center text-sm text-muted">Belum ada produk tersedia.</div>
+        ) : view === "grid" ? (
+          /* Grid 2 kolom berisi 6 kartu (5 Role + 1 Global Sender) */
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4">
+            {allDisplay.map((item, idx) => renderCard(item, idx, false, soldMap[item.key] ?? 10))}
+          </div>
         ) : (
-          <div className="mt-5 space-y-7">
+          /* Swipe: satu baris per kategori (Role lalu Global Sender) */
+          <div className="mt-5 space-y-8">
             {sections.map((sec) => (
               <div key={sec.id}>
-                <div className="mb-3 flex items-baseline justify-between gap-3">
+                <div className="mb-3 flex items-center justify-between gap-3">
                   <h3 className="text-sm font-extrabold text-ink sm:text-base">{sec.name}</h3>
-                  <span className="text-[11px] font-semibold text-muted">{sec.items.length} produk</span>
+                  <span className="text-[11px] font-semibold text-muted">
+                    {sec.display[0]?.isGroup
+                      ? `${sec.display[0].variants.length} durasi`
+                      : `${sec.display.length} produk`}
+                  </span>
                 </div>
-                {view === "grid" ? (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                    {sec.items.map((p, idx) => renderCard(p, idx, false))}
-                  </div>
-                ) : (
-                  <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
-                    {sec.items.map((p, idx) => renderCard(p, idx, true))}
-                  </div>
-                )}
+                <SwipeRow>
+                  {sec.display.map((item, idx) => renderCard(item, idx, true, soldMap[item.key] ?? 10))}
+                </SwipeRow>
               </div>
             ))}
           </div>
@@ -332,7 +607,7 @@ export default function HomePage() {
 
       {/* Product bottom sheet */}
       <AnimatePresence>
-        {selected && (
+        {selectedItem && selectedVariant && (
           <>
             <motion.div
               initial={{ opacity: 0 }}
@@ -349,21 +624,25 @@ export default function HomePage() {
               className="sheet-panel"
               role="dialog"
               aria-modal="true"
-              aria-label={`Beli ${selected.name}`}
+              aria-label={`Beli ${selectedItem.title}`}
             >
               <div className="mx-auto mt-3 h-1.5 w-12 rounded-full bg-border md:hidden" />
               <div className="flex items-start justify-between gap-3 px-5 pb-1 pt-4">
                 <div className="flex items-center gap-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={selected.badge_image || "/assets/Jester Project.png"}
-                    alt={selected.name}
-                    className="h-16 w-16 rounded-2xl border border-line object-cover"
+                    src={selectedItem.image}
+                    alt={selectedItem.title}
+                    className="h-16 w-16 rounded-2xl border border-line bg-surface object-contain p-1"
                   />
                   <div>
-                    <h3 className="text-base font-extrabold leading-tight text-ink">{selected.name}</h3>
-                    <p className="mt-0.5 text-sm font-extrabold text-accent">{rupiah(selected.price)}</p>
-                    <p className="text-[11px] text-muted">Stok tersedia: {selected.stock}</p>
+                    <h3 className="text-base font-extrabold leading-tight text-ink">{selectedItem.title}</h3>
+                    <p className="mt-0.5 text-sm font-extrabold text-accent">
+                      {selectedItem.isGroup && selectedVariant.days
+                        ? `Global Sender ${selectedVariant.days} Hari · ${rupiah(selectedVariant.price)}`
+                        : rupiah(selectedVariant.price)}
+                    </p>
+                    <p className="text-[11px] text-muted">Stok tersedia: {selectedVariant.stock}</p>
                   </div>
                 </div>
                 <button onClick={closeModal} aria-label="Tutup" className="text-muted hover:text-ink">
@@ -372,10 +651,46 @@ export default function HomePage() {
               </div>
 
               <div className="space-y-3.5 px-5 pb-6 pt-3">
-                {selected.note ? (
+                {selectedItem.isGroup ? (
+                  <div>
+                    <p className="mb-1.5 text-xs font-bold text-ink">Pilih Durasi</p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {availableVariants.map((v) => {
+                        const active = v.id === selectedVariant.id;
+                        return (
+                          <button
+                            key={v.id}
+                            onClick={() => {
+                              setSelectedVariantId(v.id);
+                              setQty(1);
+                              setError("");
+                            }}
+                            className={`rounded-2xl border px-2 py-2 text-center transition ${
+                              active
+                                ? "border-accent bg-accent text-white shadow-pink"
+                                : "border-line bg-surface-soft text-ink hover:bg-surface"
+                            }`}
+                          >
+                            <span className="block text-xs font-extrabold">
+                              {v.days ? `${v.days} Hari` : v.name}
+                            </span>
+                            <span className={`block text-[10px] font-bold ${active ? "text-white/90" : "text-accent"}`}>
+                              {rupiah(v.price)}
+                            </span>
+                            <span className={`block text-[10px] ${active ? "text-white/75" : "text-muted"}`}>
+                              Stok {v.stock}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+
+                {(selectedVariant.note || selectedItem.note) ? (
                   <div className="rounded-2xl border border-[#f4b8da] bg-[#fff0f8] px-3.5 py-3 text-xs leading-5 text-ink">
                     <span className="font-extrabold text-accent">Catatan: </span>
-                    {selected.note}
+                    {selectedVariant.note || selectedItem.note}
                   </div>
                 ) : null}
 
@@ -424,7 +739,7 @@ export default function HomePage() {
 
                 <div className="flex items-center justify-between rounded-2xl bg-surface px-4 py-3">
                   <span className="text-xs font-bold text-ink">Subtotal</span>
-                  <span className="text-lg font-extrabold text-ink">{rupiah(selected.price * qty)}</span>
+                  <span className="text-lg font-extrabold text-ink">{rupiah(selectedVariant.price * qty)}</span>
                 </div>
 
                 {error ? (
@@ -435,7 +750,7 @@ export default function HomePage() {
 
                 <button
                   onClick={submitOrder}
-                  disabled={submitting || selected.stock <= 0}
+                  disabled={submitting || selectedVariant.stock <= 0}
                   className="btn-pink flex w-full items-center justify-center gap-2 py-3 text-sm"
                 >
                   {submitting ? "Membuat Invoice..." : "Lanjut ke Pembayaran QRIS"}

@@ -27,6 +27,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       .in("status", ["PENDING", "WAITING_VERIFICATION"]);
     if (error) throw error;
 
+    // Kembalikan kode yang sempat direservasi untuk order ini ke stok tersedia.
+    await db
+      .from("product_codes")
+      .update({ status: "AVAILABLE", order_id: null })
+      .eq("order_id", id)
+      .eq("status", "RESERVED");
+
     await Promise.all([
       broadcast(topicOrder(order.invoice_code), EVENT_ORDER, { status: "REJECTED" }),
       broadcast(TOPIC_ADMIN, EVENT_ADMIN, { type: "order_update" }),

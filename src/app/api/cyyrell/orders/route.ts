@@ -12,6 +12,7 @@ export async function GET(req: Request) {
     const q = (url.searchParams.get("q") ?? "").trim();
 
     const db = supabaseAdmin();
+    await db.rpc("release_expired_order_codes");
     let query = db
       .from("orders")
       .select(

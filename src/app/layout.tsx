@@ -21,7 +21,19 @@ export const metadata: Metadata = {
     description: "Kode aktivasi Jester Project — verifikasi cepat via QRIS.",
     images: ["/assets/Jester Project.png"],
   },
-  icons: { icon: "/assets/Jester Project.png" },
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/assets/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/assets/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: "/assets/apple-touch-icon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Cyyrell Store",
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {

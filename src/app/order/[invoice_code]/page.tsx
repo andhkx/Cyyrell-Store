@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -131,15 +131,15 @@ export default function OrderPage() {
         const next = json.order.status;
         if (prev && prev !== next) {
           if (next === "PAID") {
-            playChime();
+            playChime("user");
             fireNotification(
-              "Pembayaran Lunas — Kode Siap!",
+              "Pembayaran Lunas â€” Kode Siap!",
               `Invoice ${json.order.invoice_code} sudah di-ACC. Buka halaman pesanan untuk melihat kode.`,
               `/order/${json.order.invoice_code}`,
               "cyy-order",
             );
           } else if (next === "REJECTED") {
-            playChime();
+            playChime("user");
             fireNotification(
               "Bukti Pembayaran Ditolak",
               json.order.admin_note || "Cek alasan penolakan di halaman invoice lalu kirim ulang bukti.",
@@ -337,7 +337,7 @@ export default function OrderPage() {
           />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-extrabold text-ink">{product?.name ?? "Produk"}</p>
-            <p className="text-xs text-muted">{order.qty} × {rupiah(order.base_amount / Math.max(order.qty, 1))}</p>
+            <p className="text-xs text-muted">{order.qty} Ã— {rupiah(order.base_amount / Math.max(order.qty, 1))}</p>
             <p className="truncate text-[11px] text-muted">Email: {order.buyer_email}</p>
           </div>
           <div className="text-right">

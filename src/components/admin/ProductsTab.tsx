@@ -4,6 +4,8 @@ import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { rupiah } from "@/lib/format";
 import type { AdminCategory, AdminProduct } from "./types";
 import { BADGE_OPTIONS } from "./types";
+import { codePrefix, isGsProduct } from "@/lib/codes";
+import Pagination from "./Pagination";
 
 type ProductForm = {
   id?: string;
@@ -24,6 +26,7 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
   const [modal, setModal] = useState<ProductForm | null>(null);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState("");
+  const [page, setPage] = useState(1);
 
   // category management
   const [catDrafts, setCatDrafts] = useState<Record<string, { name: string; sort_order: string }>>({});
@@ -60,6 +63,11 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
   useEffect(() => {
     load();
   }, [load, refreshKey]);
+
+  const PER_PAGE = 10;
+  const pages = Math.max(1, Math.ceil(products.length / PER_PAGE));
+  const safePage = Math.min(page, pages);
+  const visibleProducts = products.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
 
   const openNew = () => {
     setModalError("");
@@ -238,40 +246,52 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
           ))}
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {products.map((p) => (
-            <div key={p.id} className={`card p-3 ${p.is_active ? "" : "opacity-70"}`}>
-              <div className="flex gap-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={p.badge_image || "/assets/Jester Project.png"}
-                  alt={p.name}
-                  className="h-16 w-16 shrink-0 rounded-xl border border-line object-cover"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-extrabold text-ink">{p.name}</p>
-                  <p className="text-[11px] text-muted">{p.category_name ?? "-"} · urutan {p.sort_order}</p>
-                  <p className="mt-0.5 text-sm font-extrabold text-accent">{rupiah(p.price)}</p>
-                  <p className="text-[11px] text-muted">
-                    Stok: <span className="font-bold text-ink">{p.stock}</span> · {p.is_active ? "Aktif" : "Nonaktif"}
-                  </p>
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleProducts.map((p) => {
+              const gs = isGsProduct({ slug: p.slug, category_name: p.category_name });
+              return (
+                <div key={p.id} className={`card p-3 ${p.is_active ? "" : "opacity-70"}`}>
+                  <div className="flex gap-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={p.badge_image || "/assets/Jester Project.png"}
+                      alt={p.name}
+                      className="h-16 w-16 shrink-0 rounded-xl border border-line bg-surface object-contain p-1"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-extrabold text-ink">{p.name}</p>
+                      <p className="text-[11px] text-muted">{p.category_name ?? "-"} · urutan {p.sort_order}</p>
+                      <p className="mt-0.5 text-sm font-extrabold text-accent">{rupiah(p.price)}</p>
+                      <p className="text-[11px] text-muted">
+                        Stok: <span className="font-bold text-ink">{p.stock}</span> · {p.is_active ? "Aktif" : "Nonaktif"}
+                      </p>
+                      <p className="truncate text-[10px] text-muted">
+                        Prefix kode: <span className="font-bold text-ink">{gs ? "GLOBAL" : codePrefix({ slug: p.slug })}</span>
+                        {gs ? " (durasi dari nama/slug)" : ""}
+                      </p>
+                    </div>
+                  </div>
+                  {p.note ? <p className="mt-2 line-clamp-2 rounded-xl bg-surface-soft px-2.5 py-1.5 text-[11px] text-muted">{p.note}</p> : null}
+                  <div className="mt-3 flex gap-2">
+                    <button onClick={() => openEdit(p)} className="btn-soft flex flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px]">
+                      <Pencil size={12} /> Edit
+                    </button>
+                    <button
+                      onClick={() => deleteProduct(p)}
+                      className="flex items-center justify-center gap-1 rounded-full border border-[#f0a9bd] bg-[#ffe9ef] px-3 py-1.5 text-[11px] font-bold text-[#8a2545]"
+                    >
+                      <Trash2 size={12} /> Hapus
+                    </button>
+                  </div>
                 </div>
-              </div>
-              {p.note ? <p className="mt-2 line-clamp-2 rounded-xl bg-surface-soft px-2.5 py-1.5 text-[11px] text-muted">{p.note}</p> : null}
-              <div className="mt-3 flex gap-2">
-                <button onClick={() => openEdit(p)} className="btn-soft flex flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px]">
-                  <Pencil size={12} /> Edit
-                </button>
-                <button
-                  onClick={() => deleteProduct(p)}
-                  className="flex items-center justify-center gap-1 rounded-full border border-[#f0a9bd] bg-[#ffe9ef] px-3 py-1.5 text-[11px] font-bold text-[#8a2545]"
-                >
-                  <Trash2 size={12} /> Hapus
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+              );
+            })}
+          </div>
+          <div className="card px-4">
+            <Pagination page={safePage} total={products.length} perPage={PER_PAGE} onChange={setPage} label="produk" />
+          </div>
+        </>
       )}
 
       {/* Category management */}

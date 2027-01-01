@@ -82,35 +82,80 @@ export function setChimeMuted(muted: boolean) {
   window.dispatchEvent(new Event("cyy-chime-muted"));
 }
 
+export type ChimeKind = "user" | "admin";
+
+const SOUND_FILES: Record<ChimeKind, string> = {
+  user: "/assets/sounds/notif-user.wav",
+  admin: "/assets/sounds/notif-admin.wav",
+};
+
+const audioCache: Partial<Record<ChimeKind, HTMLAudioElement>> = {};
+
 let audioCtx: AudioContext | null = null;
 
-/** Soft two-note chime via Web Audio API (no external mp3). */
-export function playChime() {
+/** Fallback chime sintetis kalau file audio belum bisa diputar. */
+function playSynthChime(kind: ChimeKind) {
+  const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return;
+  if (!audioCtx) audioCtx = new Ctor();
+  const ctx = audioCtx;
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  const now = ctx.currentTime;
+  const notes =
+    kind === "user"
+      ? [
+          { f: 1046.5, t: 0, d: 0.45 },
+          { f: 1318.5, t: 0.09, d: 0.45 },
+          { f: 1568.0, t: 0.18, d: 0.5 },
+          { f: 2093.0, t: 0.28, d: 0.55 },
+        ]
+      : [
+          { f: 784.0, t: 0, d: 0.35 },
+          { f: 1174.66, t: 0.14, d: 0.4 },
+          { f: 784.0, t: 0.36, d: 0.35 },
+          { f: 1174.66, t: 0.47, d: 0.45 },
+        ];
+  for (const n of notes) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = kind === "user" ? "sine" : "triangle";
+    osc.frequency.value = n.f;
+    gain.gain.setValueAtTime(0.0001, now + n.t);
+    gain.gain.exponentialRampToValueAtTime(0.12, now + n.t + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + n.t + n.d);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now + n.t);
+    osc.stop(now + n.t + n.d + 0.05);
+  }
+}
+
+/** Putar suara notifikasi — user dan admin punya nada berbeda. */
+export function playChime(kind: ChimeKind = "user") {
   try {
     if (typeof window === "undefined" || isChimeMuted()) return;
-    const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
-    if (!audioCtx) audioCtx = new Ctor();
-    const ctx = audioCtx;
-    if (ctx.state === "suspended") ctx.resume().catch(() => {});
-    const now = ctx.currentTime;
-    const notes = [
-      { f: 880, t: 0 },
-      { f: 1174.66, t: 0.16 },
-    ];
-    for (const n of notes) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = n.f;
-      gain.gain.setValueAtTime(0.0001, now + n.t);
-      gain.gain.exponentialRampToValueAtTime(0.12, now + n.t + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.t + 0.45);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(now + n.t);
-      osc.stop(now + n.t + 0.5);
+    let audio = audioCache[kind];
+    if (!audio) {
+      audio = new Audio(SOUND_FILES[kind]);
+      audio.preload = "auto";
+      audio.volume = 0.8;
+      audioCache[kind] = audio;
+    }
+    audio.currentTime = 0;
+    const p = audio.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(() => {
+        try {
+          playSynthChime(kind);
+        } catch {
+          // best-effort
+        }
+      });
     }
   } catch {
-    // best-effort
+    try {
+      playSynthChime(kind);
+    } catch {
+      // best-effort
+    }
   }
 }

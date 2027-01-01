@@ -4,8 +4,10 @@ import { Check, ImageIcon, Search, X } from "lucide-react";
 import { rupiah, formatDate, STATUS_LABEL } from "@/lib/format";
 import type { AdminOrder } from "./types";
 import { ORDER_STATUS_STYLE } from "./types";
+import Pagination from "./Pagination";
 
 const FILTERS = ["ALL", "PENDING", "WAITING_VERIFICATION", "PAID", "REJECTED", "EXPIRED"];
+const PER_PAGE = 10;
 
 export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
@@ -18,6 +20,7 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
   const [rejectNote, setRejectNote] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
     try {
@@ -37,6 +40,14 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
   useEffect(() => {
     load();
   }, [load, refreshKey]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [status, q]);
+
+  const pages = Math.max(1, Math.ceil(orders.length / PER_PAGE));
+  const safePage = Math.min(page, pages);
+  const visibleOrders = orders.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
 
   const approve = async (o: AdminOrder) => {
     if (busyId) return;
@@ -135,7 +146,7 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
         <div className="card p-8 text-center text-sm text-muted">Tidak ada pesanan untuk filter ini.</div>
       ) : (
         <div className="space-y-3">
-          {orders.map((o) => {
+          {visibleOrders.map((o) => {
             const actionable = o.status === "PENDING" || o.status === "WAITING_VERIFICATION";
             return (
               <div key={o.id} className="card p-4">
@@ -205,6 +216,9 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
               </div>
             );
           })}
+          <div className="card px-4">
+            <Pagination page={safePage} total={orders.length} perPage={PER_PAGE} onChange={setPage} label="pesanan" />
+          </div>
         </div>
       )}
 

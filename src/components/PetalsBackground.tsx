@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 
-/** Ambient sakura petals — purely decorative, non-interactive, low opacity. */
+/** Ambient sakura petals + soft animated blobs — purely decorative, non-interactive, low opacity. */
 export default function PetalsBackground() {
   const petals = useMemo(
     () =>
@@ -16,6 +16,33 @@ export default function PetalsBackground() {
   );
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      <span
+        className="ambient-blob"
+        style={{ top: "-120px", left: "-90px", width: 340, height: 340, background: "radial-gradient(circle, #f7b3d9, transparent 68%)" }}
+      />
+      <span
+        className="ambient-blob"
+        style={{
+          top: "32%",
+          right: "-130px",
+          width: 380,
+          height: 380,
+          background: "radial-gradient(circle, #ffd3ec, transparent 66%)",
+          animationDelay: "-5s",
+        }}
+      />
+      <span
+        className="ambient-blob"
+        style={{
+          bottom: "-150px",
+          left: "18%",
+          width: 360,
+          height: 360,
+          background: "radial-gradient(circle, #f2a1cd, transparent 68%)",
+          animationDelay: "-9s",
+          opacity: 0.38,
+        }}
+      />
       {petals.map((p, i) => (
         <span
           key={i}
