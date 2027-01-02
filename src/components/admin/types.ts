@@ -25,17 +25,25 @@ export type AdminProduct = {
   created_at?: string;
 };
 
+export type AdminOrderItem = {
+  product_id: string;
+  product_name: string;
+  price: number;
+  qty: number;
+};
+
 export type AdminOrder = {
   id: string;
   invoice_code: string;
   product_id: string;
   product_name: string;
+  items?: AdminOrderItem[];
   buyer_email: string;
   qty: number;
   base_amount: number;
   unique_code: number;
   total_amount: number;
-  status: "PENDING" | "WAITING_VERIFICATION" | "PAID" | "REJECTED" | "EXPIRED";
+  status: "PENDING" | "WAITING_VERIFICATION" | "PAID" | "REJECTED" | "EXPIRED" | "CANCELED";
   proof_url: string | null;
   proof_signed_url: string | null;
   admin_note: string | null;
@@ -61,6 +69,8 @@ export type AdminMessage = {
   message: string;
   is_read: boolean;
   created_at: string;
+  image_path?: string | null;
+  image_url?: string | null;
 };
 
 export type OverviewData = {
@@ -88,6 +98,7 @@ export const ORDER_STATUS_STYLE: Record<string, string> = {
   PAID: "bg-[#dff7e6] text-[#146c37]",
   REJECTED: "bg-[#ffe3ea] text-[#8a2545]",
   EXPIRED: "bg-[#eee6ec] text-[#6d5262]",
+  CANCELED: "bg-[#eee6ec] text-[#6d5262]",
 };
 
 export const BADGE_OPTIONS = [

@@ -36,6 +36,7 @@ export const STATUS_LABEL: Record<string, string> = {
   PAID: "Lunas",
   REJECTED: "Ditolak",
   EXPIRED: "Kedaluwarsa",
+  CANCELED: "Dibatalkan",
 };
 
 export function isEmail(s: string): boolean {

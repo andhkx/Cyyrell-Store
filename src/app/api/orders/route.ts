@@ -16,6 +16,41 @@ function randomInvoice(): string {
   return `CYY-${ymd}-${code}`;
 }
 
+type IncomingItem = { product_id: string; qty: number };
+
+/** Normalisasi input: dukung format lama (product_id + qty) dan baru (items[]). */
+function parseItems(body: unknown): IncomingItem[] | null {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const raw = Array.isArray(b.items) ? b.items : null;
+  const list: IncomingItem[] = [];
+  if (raw) {
+    for (const it of raw) {
+      const rec = (it ?? {}) as Record<string, unknown>;
+      const product_id = String(rec.product_id ?? "");
+      const qty = Number(rec.qty ?? 1);
+      if (!product_id) return null;
+      if (!Number.isInteger(qty) || qty < 1 || qty > 20) return null;
+      list.push({ product_id, qty });
+    }
+  } else {
+    const product_id = String(b.product_id ?? "");
+    const qty = Number(b.qty ?? 1);
+    if (!product_id) return null;
+    if (!Number.isInteger(qty) || qty < 1 || qty > 20) return null;
+    list.push({ product_id, qty });
+  }
+  if (list.length === 0 || list.length > 20) return null;
+
+  // Gabungkan duplikat produk yang sama.
+  const merged = new Map<string, number>();
+  for (const it of list) {
+    const total = (merged.get(it.product_id) ?? 0) + it.qty;
+    if (total > 20) return null;
+    merged.set(it.product_id, total);
+  }
+  return Array.from(merged, ([product_id, qty]) => ({ product_id, qty }));
+}
+
 export async function POST(req: Request) {
   try {
     const ip = clientIp(req);
@@ -27,46 +62,63 @@ export async function POST(req: Request) {
     const human = await verifyTurnstile(body?.turnstileToken, ip);
     if (!human) return NextResponse.json({ ok: false, error: "TURNSTILE_FAILED" }, { status: 400 });
 
-    const productId = String(body?.product_id ?? "");
-    const buyerEmail = String(body?.buyer_email ?? "").trim().toLowerCase();
-    const qty = Number(body?.qty ?? 1);
-
-    if (!productId) return NextResponse.json({ ok: false, error: "PRODUCT_REQUIRED" }, { status: 400 });
+    const buyerEmail = String((body as { buyer_email?: unknown } | null)?.buyer_email ?? "")
+      .trim()
+      .toLowerCase();
     if (!isEmail(buyerEmail) || buyerEmail.length > 160)
       return NextResponse.json({ ok: false, error: "EMAIL_INVALID" }, { status: 400 });
-    if (!Number.isInteger(qty) || qty < 1 || qty > 20)
-      return NextResponse.json({ ok: false, error: "QTY_INVALID" }, { status: 400 });
+
+    const items = parseItems(body);
+    if (!items) return NextResponse.json({ ok: false, error: "QTY_INVALID" }, { status: 400 });
 
     const db = supabaseAdmin();
-    const { data: product } = await db
-      .from("products")
-      .select("id,price,is_active,name")
-      .eq("id", productId)
-      .maybeSingle();
-    if (!product || !product.is_active)
-      return NextResponse.json({ ok: false, error: "PRODUCT_NOT_FOUND" }, { status: 404 });
-
-    const [{ data: paymentRow }, { count }] = await Promise.all([
+    const pids = items.map((i) => i.product_id);
+    const [{ data: products }, { data: paymentRow }] = await Promise.all([
+      db.from("products").select("id,price,is_active,name").in("id", pids),
       db.from("settings").select("value").eq("key", "payment_method").maybeSingle(),
-      db
-        .from("product_codes")
-        .select("id", { count: "exact", head: true })
-        .eq("product_id", productId)
-        .eq("status", "AVAILABLE")
-        .gt("expires_at", new Date().toISOString()),
     ]);
-    if ((count ?? 0) < qty)
-      return NextResponse.json({ ok: false, error: "INSUFFICIENT_STOCK", stock: count ?? 0 }, { status: 409 });
 
-    const base = product.price * qty;
-    const total = base;
+    const prodMap = new Map<string, { id: string; price: number; is_active: boolean; name: string }>();
+    for (const p of products ?? []) prodMap.set(p.id, p);
+
+    const lines: Array<{ product_id: string; product_name: string; price: number; qty: number }> = [];
+    for (const it of items) {
+      const p = prodMap.get(it.product_id);
+      if (!p || !p.is_active)
+        return NextResponse.json({ ok: false, error: "PRODUCT_NOT_FOUND" }, { status: 404 });
+      lines.push({ product_id: p.id, product_name: p.name, price: p.price, qty: it.qty });
+    }
+
+    // Cek stok tiap produk sekaligus (kode AVAILABLE yang belum kedaluwarsa).
+    const nowIso = new Date().toISOString();
+    const stockChecks = await Promise.all(
+      items.map((it) =>
+        db
+          .from("product_codes")
+          .select("id", { count: "exact", head: true })
+          .eq("product_id", it.product_id)
+          .eq("status", "AVAILABLE")
+          .gt("expires_at", nowIso)
+          .then(({ count }) => ({ product_id: it.product_id, available: count ?? 0, qty: it.qty })),
+      ),
+    );
+    const short = stockChecks.find((s) => s.available < s.qty);
+    if (short)
+      return NextResponse.json(
+        { ok: false, error: "INSUFFICIENT_STOCK", product_id: short.product_id, stock: short.available },
+        { status: 409 },
+      );
+
+    const base = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
+    const totalQty = lines.reduce((sum, l) => sum + l.qty, 0);
     const payload = {
-      product_id: productId,
+      // Kolom lama dipertahankan untuk kompatibilitas (produk pertama).
+      product_id: lines[0].product_id,
       buyer_email: buyerEmail,
-      qty,
+      qty: totalQty,
       base_amount: base,
       unique_code: 0,
-      total_amount: total,
+      total_amount: base,
       status: "PENDING" as const,
       payment_method: paymentRow?.value === "qris" ? "qris" : "dana",
       // Batas pembayaran 30 menit: cukup untuk transfer + unggah bukti, stok tidak tertahan lama.
@@ -84,6 +136,14 @@ export async function POST(req: Request) {
       else if (error.code !== "23505") throw error;
     }
     if (!order) return NextResponse.json({ ok: false, error: "INVOICE_GENERATION_FAILED" }, { status: 500 });
+
+    const { error: itemErr } = await db
+      .from("order_items")
+      .insert(lines.map((l) => ({ ...l, order_id: order!.id })));
+    if (itemErr) {
+      await db.from("orders").delete().eq("id", order.id);
+      throw itemErr;
+    }
 
     // Tahan (RESERVED) kode untuk order ini; lepas otomatis kalau ditolak/kedaluwarsa.
     const { error: reserveErr } = await db.rpc("reserve_order_codes", { p_order_id: order.id });

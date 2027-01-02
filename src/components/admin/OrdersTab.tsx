@@ -184,7 +184,18 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
                         {STATUS_LABEL[o.status] ?? o.status}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs font-semibold text-ink">{o.product_name} × {o.qty}</p>
+                    {(o.items && o.items.length > 1) ? (
+                      <div className="mt-1 space-y-0.5">
+                        {o.items.map((it) => (
+                          <p key={`${it.product_id}-${it.price}`} className="text-xs font-semibold text-ink">
+                            {it.product_name} × {it.qty}
+                          </p>
+                        ))}
+                        <p className="text-[10px] font-bold text-accent">Total {o.qty} item</p>
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-xs font-semibold text-ink">{o.product_name} × {o.qty}</p>
+                    )}
                     <p className="text-[11px] text-muted">{o.buyer_email} · {formatDate(o.created_at)}</p>
                   </div>
                   <p className="text-base font-extrabold text-accent">{rupiah(o.total_amount)}</p>

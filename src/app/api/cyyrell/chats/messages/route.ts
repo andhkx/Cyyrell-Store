@@ -20,11 +20,26 @@ export async function GET(req: Request) {
 
     const { data: messages, error: mErr } = await db
       .from("chat_messages")
-      .select("id,sender_role,message,is_read,created_at")
+      .select("id,sender_role,message,is_read,created_at,image_path")
       .eq("room_id", roomId)
       .order("created_at", { ascending: true })
       .limit(500);
     if (mErr) throw mErr;
+
+    const imagePaths = (messages ?? [])
+      .map((m) => m.image_path)
+      .filter((p): p is string => typeof p === "string" && p.length > 0);
+    const signedMap: Record<string, string> = {};
+    if (imagePaths.length) {
+      const { data: signed } = await db.storage.from("chat-uploads").createSignedUrls(imagePaths, 3600);
+      for (const s of signed ?? []) {
+        if (s.path && s.signedUrl) signedMap[s.path] = s.signedUrl;
+      }
+    }
+    const withImages = (messages ?? []).map((m) => ({
+      ...m,
+      image_url: m.image_path ? signedMap[m.image_path] ?? null : null,
+    }));
 
     if ((room.unread_admin_count ?? 0) > 0) {
       await db.from("chat_rooms").update({ unread_admin_count: 0 }).eq("id", roomId);
@@ -36,7 +51,7 @@ export async function GET(req: Request) {
       .eq("sender_role", "BUYER")
       .eq("is_read", false);
 
-    return NextResponse.json({ ok: true, room: { ...room, unread_admin_count: 0 }, messages: messages ?? [] });
+    return NextResponse.json({ ok: true, room: { ...room, unread_admin_count: 0 }, messages: withImages });
   } catch (e) {
     console.error("GET /api/cyyrell/chats/messages", e);
     return NextResponse.json({ ok: false, error: "SERVER_ERROR" }, { status: 500 });

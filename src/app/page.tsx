@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BadgeCheck,
+  Check,
   GalleryHorizontal,
   Headphones,
   LayoutGrid,
@@ -14,8 +15,10 @@ import {
   ReceiptText,
   ShieldCheck,
   ShoppingBag,
+  ShoppingCart,
   Sparkles,
   Star,
+  Trash2,
   Wallet,
   X,
   Zap,
@@ -26,6 +29,17 @@ import TurnstileWidget from "@/components/TurnstileWidget";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { EVENT_STORE, TOPIC_STORE } from "@/lib/realtime";
 import InstallAppButton from "@/components/InstallAppButton";
+import {
+  addToCart,
+  cartCount,
+  cartSubtotal,
+  clearCart,
+  onCartChange,
+  readCart,
+  removeFromCart,
+  setCartQty,
+  type CartLine,
+} from "@/lib/cart";
 
 type Category = { id: string; name: string; slug: string; sort_order: number };
 type Product = {
@@ -174,6 +188,24 @@ export default function HomePage() {
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileKey, setTurnstileKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [cartBusy, setCartBusy] = useState(false);
+  const [addedId, setAddedId] = useState("");
+
+  useEffect(() => {
+    setCart(readCart());
+    return onCartChange(() => setCart(readCart()));
+  }, []);
+
+  useEffect(() => {
+    if (!cartOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !cartBusy) setCartOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [cartOpen, cartBusy]);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -381,6 +413,90 @@ export default function HomePage() {
     }
   };
 
+  const addItemToCart = (item: DisplayItem) => {
+    if (item.stock <= 0) return;
+    const v = item.variants.find((x) => x.stock > 0) ?? item.variants[0];
+    if (!v) return;
+    addToCart(
+      {
+        product_id: v.id,
+        name: item.isGroup && v.days ? `${item.title} ${v.days} Hari` : item.title,
+        price: v.price,
+        image: item.image,
+        days: v.days,
+      },
+      1,
+    );
+    setAddedId(item.key);
+    setTimeout(() => setAddedId((k) => (k === item.key ? "" : k)), 1200);
+  };
+
+  /** Tambahkan varian terpilih (dari sheet produk) ke keranjang. */
+  const addSelectedToCart = () => {
+    if (!selectedItem || !selectedVariant) return;
+    addToCart(
+      {
+        product_id: selectedVariant.id,
+        name:
+          selectedItem.isGroup && selectedVariant.days
+            ? `${selectedItem.title} ${selectedVariant.days} Hari`
+            : selectedItem.title,
+        price: selectedVariant.price,
+        image: selectedItem.image,
+        days: selectedVariant.days,
+      },
+      qty,
+    );
+    setSelectedKey(null);
+    setCartOpen(true);
+  };
+
+  const submitCartOrder = async () => {
+    if (cartBusy || cart.length === 0) return;
+    const cleanEmail = email.trim().toLowerCase();
+    if (!isEmail(cleanEmail)) {
+      setError("Masukkan email yang valid untuk menerima invoice & kode.");
+      return;
+    }
+    setCartBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: cart.map((l) => ({ product_id: l.product_id, qty: l.qty })),
+          buyer_email: cleanEmail,
+          turnstileToken,
+        }),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        const map: Record<string, string> = {
+          EMAIL_INVALID: "Email tidak valid.",
+          QTY_INVALID: "Jumlah tidak valid.",
+          INSUFFICIENT_STOCK: "Stok habis atau tidak mencukupi. Kurangi jumlah lalu coba lagi.",
+          PRODUCT_NOT_FOUND: "Ada produk yang sudah tidak tersedia. Hapus dari keranjang.",
+          TURNSTILE_FAILED:
+            "Verifikasi keamanan gagal atau kedaluwarsa. Selesaikan verifikasi lalu coba lagi.",
+          TOO_MANY_REQUESTS: "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.",
+        };
+        setError(map[json.error] ?? "Gagal membuat pesanan. Coba lagi.");
+        setTurnstileToken("");
+        setTurnstileKey((k) => k + 1);
+        return;
+      }
+      localStorage.setItem("cyy_buyer_email", cleanEmail);
+      clearCart();
+      setCartOpen(false);
+      router.push(`/order/${json.invoice_code}`);
+    } catch {
+      setError("Koneksi bermasalah. Coba lagi.");
+    } finally {
+      setCartBusy(false);
+    }
+  };
+
   const renderCard = (item: DisplayItem, idx: number, swipe: boolean, sold: number) => {
     const out = item.stock <= 0;
     const priceLabel =
@@ -430,13 +546,28 @@ export default function HomePage() {
           <span>·</span>
           <span>Terjual {sold}x</span>
         </div>
-        <button
-          onClick={() => openItem(item)}
-          disabled={out}
-          className="btn-pink mt-2.5 w-full py-2 text-xs"
-        >
-          {out ? "Stok Habis" : item.isGroup ? "Pilih Durasi" : "Beli Sekarang"}
-        </button>
+        <div className="mt-2.5 flex items-center gap-1.5">
+          <button
+            onClick={() => openItem(item)}
+            disabled={out}
+            className="btn-pink min-w-0 flex-1 py-2 text-xs"
+          >
+            {out ? "Stok Habis" : item.isGroup ? "Pilih Durasi" : "Beli Sekarang"}
+          </button>
+          <button
+            onClick={() => addItemToCart(item)}
+            disabled={out}
+            aria-label={`Tambah ${item.title} ke keranjang`}
+            title="Tambah ke keranjang"
+            className="btn-soft grid h-9 w-9 shrink-0 place-items-center !p-0 disabled:opacity-50"
+          >
+            {addedId === item.key ? (
+              <Check size={15} className="text-accent" />
+            ) : (
+              <ShoppingCart size={15} />
+            )}
+          </button>
+        </div>
       </div>
     );
   };
@@ -536,6 +667,18 @@ export default function HomePage() {
         </Link>
         <nav className="flex shrink-0 items-center gap-2 text-xs font-semibold">
           <InstallAppButton />
+          <button
+            onClick={() => setCartOpen(true)}
+            aria-label="Buka keranjang"
+            className="btn-soft relative grid h-9 w-9 place-items-center !p-0"
+          >
+            <ShoppingCart size={15} />
+            {cartCount(cart) > 0 && (
+              <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[9px] font-bold text-white">
+                {cartCount(cart) > 99 ? "99+" : cartCount(cart)}
+              </span>
+            )}
+          </button>
           <Link href="/lacak" className="btn-soft px-3.5 py-2">Lacak</Link>
         </nav>
       </header>
@@ -681,6 +824,61 @@ export default function HomePage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Cara beli */}
+      <section className="mt-10" aria-labelledby="cara-beli">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <h2 id="cara-beli" className="text-lg font-extrabold text-ink sm:text-xl">
+              Cara Beli
+            </h2>
+            <p className="text-xs text-muted">
+              Cuma 4 langkah, tanpa daftar akun.
+            </p>
+          </div>
+        </div>
+
+        <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            {
+              title: "Pilih Produk",
+              desc: "Ketuk Beli Sekarang, atau tekan ikon keranjang untuk membeli beberapa produk sekaligus.",
+              icon: <ShoppingBag size={15} />,
+            },
+            {
+              title: "Isi Email & Buat Invoice",
+              desc: "Masukkan email aktif. Invoice beserta nominal unik langsung terbit.",
+              icon: <ReceiptText size={15} />,
+            },
+            {
+              title: `Bayar via ${payLabel}`,
+              desc: `Transfer tepat sesuai nominal ke ${payLabel}, lalu unggah foto bukti pembayaran.`,
+              icon: <Wallet size={15} />,
+            },
+            {
+              title: "Terima Kode",
+              desc: "Setelah admin ACC, kode aktivasi tampil di halaman invoice. Selesai!",
+              icon: <BadgeCheck size={15} />,
+            },
+          ].map((step, i) => (
+            <li key={step.title} className="card lift p-4">
+              <div className="flex items-center gap-2">
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-accent text-[11px] font-extrabold text-white">
+                  {i + 1}
+                </span>
+                <span className="text-accent">{step.icon}</span>
+              </div>
+              <p className="mt-2 text-sm font-extrabold text-ink">{step.title}</p>
+              <p className="mt-1 text-[11px] leading-5 text-muted">{step.desc}</p>
+            </li>
+          ))}
+        </ol>
+
+        <div className="mt-3 rounded-2xl border border-[#f4b8da] bg-[#fff0f8] px-4 py-3 text-[11px] leading-5 text-ink">
+          <span className="font-extrabold text-accent">Catatan: </span>
+          Batas pembayaran 30 menit sejak invoice dibuat. Lewat dari itu, pesanan otomatis kedaluwarsa dan kode dilepas untuk pembeli lain.
+        </div>
       </section>
 
       {/* Footer */}
@@ -840,13 +1038,175 @@ export default function HomePage() {
                 {TURNSTILE_ENABLED && !turnstileToken ? (
                   <p className="text-center text-[11px] text-muted">Selesaikan verifikasi keamanan di atas dulu.</p>
                 ) : null}
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={addSelectedToCart}
+                    disabled={selectedVariant.stock <= 0 || submitting}
+                    className="btn-soft flex shrink-0 items-center justify-center gap-1.5 px-4 py-3 text-xs disabled:opacity-50"
+                    aria-label="Tambah ke keranjang"
+                  >
+                    <ShoppingCart size={15} /> Keranjang
+                  </button>
+                  <button
+                    onClick={submitOrder}
+                    disabled={submitting || selectedVariant.stock <= 0 || (TURNSTILE_ENABLED && !turnstileToken)}
+                    className="btn-pink flex min-w-0 flex-1 items-center justify-center gap-2 py-3 text-sm"
+                  >
+                    {submitting ? "Membuat Invoice..." : `Beli Sekarang`}
+                  </button>
+                </div>
+                <p className="text-center text-[11px] text-muted">
+                  Beli beberapa produk sekaligus lewat keranjang.
+                </p>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Cart bottom sheet */}
+      <AnimatePresence>
+        {cartOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => !cartBusy && setCartOpen(false)}
+              className="sheet-backdrop"
+            />
+            <motion.div
+              initial={{ y: "100%", opacity: 0.6 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: "100%", opacity: 0.6 }}
+              transition={{ type: "spring", stiffness: 320, damping: 32 }}
+              className="sheet-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Keranjang belanja"
+            >
+              <div className="mx-auto mt-3 h-1.5 w-12 rounded-full bg-border md:hidden" />
+              <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-4">
+                <div className="flex items-center gap-2">
+                  <span className="grid h-9 w-9 place-items-center rounded-full bg-surface text-accent">
+                    <ShoppingCart size={17} />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-extrabold leading-tight text-ink">Keranjang</h3>
+                    <p className="text-[11px] text-muted">
+                      {cart.length === 0 ? "Belum ada produk" : `${cartCount(cart)} item`}
+                    </p>
+                  </div>
+                </div>
                 <button
-                  onClick={submitOrder}
-                  disabled={submitting || selectedVariant.stock <= 0 || (TURNSTILE_ENABLED && !turnstileToken)}
-                  className="btn-pink flex w-full items-center justify-center gap-2 py-3 text-sm"
+                  onClick={() => !cartBusy && setCartOpen(false)}
+                  aria-label="Tutup keranjang"
+                  className="text-muted hover:text-ink"
                 >
-                  {submitting ? "Membuat Invoice..." : `Lanjut ke Pembayaran ${payLabel}`}
+                  <X size={20} />
                 </button>
+              </div>
+
+              <div className="max-h-[52dvh] space-y-2.5 overflow-y-auto px-5 py-2">
+                {cart.length === 0 ? (
+                  <div className="rounded-2xl border border-line bg-surface-soft px-4 py-6 text-center text-xs text-muted">
+                    Keranjang kosong. Ketuk ikon keranjang di kartu produk untuk menambah.
+                  </div>
+                ) : (
+                  cart.map((line) => (
+                    <div
+                      key={line.product_id}
+                      className="flex items-center gap-3 rounded-2xl border border-line bg-surface-soft p-2.5"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={line.image || "/assets/icon-192.png"}
+                        alt={line.name}
+                        className="h-12 w-12 shrink-0 rounded-xl border border-line bg-surface object-contain p-0.5"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-extrabold text-ink">{line.name}</p>
+                        <p className="text-[11px] font-bold text-accent">{rupiah(line.price)}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          onClick={() => setCartQty(line.product_id, line.qty - 1)}
+                          disabled={line.qty <= 1 || cartBusy}
+                          aria-label={`Kurangi jumlah ${line.name}`}
+                          className="btn-soft grid h-7 w-7 place-items-center !p-0 disabled:opacity-50"
+                        >
+                          <Minus size={13} />
+                        </button>
+                        <span className="w-6 text-center text-xs font-extrabold text-ink">{line.qty}</span>
+                        <button
+                          onClick={() => setCartQty(line.product_id, line.qty + 1)}
+                          disabled={line.qty >= 20 || cartBusy}
+                          aria-label={`Tambah jumlah ${line.name}`}
+                          className="btn-soft grid h-7 w-7 place-items-center !p-0 disabled:opacity-50"
+                        >
+                          <Plus size={13} />
+                        </button>
+                        <button
+                          onClick={() => removeFromCart(line.product_id)}
+                          disabled={cartBusy}
+                          aria-label={`Hapus ${line.name} dari keranjang`}
+                          className="btn-soft grid h-7 w-7 place-items-center !p-0 text-[#8a2545] disabled:opacity-50"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="space-y-3 px-5 pb-6 pt-2">
+                {cart.length > 0 && (
+                  <>
+                    <div>
+                      <label htmlFor="cart-email" className="mb-1.5 block text-xs font-bold text-ink">
+                        Email Pembeli
+                      </label>
+                      <input
+                        id="cart-email"
+                        type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        placeholder="nama@email.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="field"
+                      />
+                      <p className="mt-1 text-[11px] text-muted">Satu invoice untuk semua produk di keranjang.</p>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-2xl bg-surface px-4 py-3">
+                      <span className="text-xs font-bold text-ink">Total</span>
+                      <span className="text-lg font-extrabold text-ink">{rupiah(cartSubtotal(cart))}</span>
+                    </div>
+
+                    {error ? (
+                      <p className="rounded-xl border border-[#e68bbe] bg-[#ffe3ef] px-3 py-2 text-xs font-semibold text-[#8a2545]">
+                        {error}
+                      </p>
+                    ) : null}
+
+                    <TurnstileWidget key={`cart-${turnstileKey}`} onToken={setTurnstileToken} />
+                    {TURNSTILE_ENABLED && !turnstileToken ? (
+                      <p className="text-center text-[11px] text-muted">
+                        Selesaikan verifikasi keamanan di atas dulu.
+                      </p>
+                    ) : null}
+
+                    <button
+                      onClick={submitCartOrder}
+                      disabled={cartBusy || (TURNSTILE_ENABLED && !turnstileToken)}
+                      className="btn-pink flex w-full items-center justify-center gap-2 py-3 text-sm"
+                    >
+                      {cartBusy ? "Membuat Invoice..." : `Checkout ${payLabel}`}
+                    </button>
+                  </>
+                )}
               </div>
             </motion.div>
           </>

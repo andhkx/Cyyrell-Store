@@ -30,7 +30,7 @@ type OrderData = {
   base_amount: number;
   unique_code: number;
   total_amount: number;
-  status: "PENDING" | "WAITING_VERIFICATION" | "PAID" | "REJECTED" | "EXPIRED";
+  status: "PENDING" | "WAITING_VERIFICATION" | "PAID" | "REJECTED" | "EXPIRED" | "CANCELED";
   payment_method?: string;
   admin_note: string | null;
   has_proof: boolean;
@@ -48,10 +48,18 @@ type SettingsInfo = {
   dana_number?: string;
   dana_holder_name?: string;
 };
+type OrderItem = {
+  product_id: string;
+  name: string;
+  price: number;
+  qty: number;
+  image: string | null;
+};
 type OrderResponse = {
   ok: boolean;
   order: OrderData;
   product: ProductInfo | null;
+  items?: OrderItem[];
   settings: SettingsInfo;
   codes?: string[];
 };
@@ -62,6 +70,7 @@ const STATUS_STYLE: Record<string, string> = {
   PAID: "bg-[#dff7e6] text-[#146c37] border-[#a8e2bd]",
   REJECTED: "bg-[#ffe3ea] text-[#8a2545] border-[#f0a9bd]",
   EXPIRED: "bg-[#eee6ec] text-[#6d5262] border-[#d8c3d0]",
+  CANCELED: "bg-[#eee6ec] text-[#6d5262] border-[#d8c3d0]",
 };
 
 function useCountdown(target: string | undefined) {
@@ -116,6 +125,9 @@ export default function OrderPage() {
   const [uploadError, setUploadError] = useState("");
   const [copied, setCopied] = useState<string>("");
   const [copiedAll, setCopiedAll] = useState(false);
+  const [canceling, setCanceling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const prevStatusRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -259,6 +271,36 @@ export default function OrderPage() {
     }
   };
 
+  const cancelOrder = async () => {
+    if (!data || canceling) return;
+    setCanceling(true);
+    setCancelError("");
+    try {
+      const res = await fetch(
+        `/api/orders/${encodeURIComponent(data.order.invoice_code)}/cancel`,
+        { method: "POST" },
+      );
+      const json = await res.json();
+      if (!json.ok) {
+        const map: Record<string, string> = {
+          ALREADY_PAID: "Pesanan sudah dibayar, tidak bisa dibatalkan.",
+          WAITING_VERIFICATION: "Bukti sudah dikirim dan sedang diverifikasi. Tidak bisa dibatalkan.",
+          ORDER_EXPIRED: "Pesanan sudah kedaluwarsa.",
+          STATUS_LOCKED: "Status pesanan tidak bisa dibatalkan.",
+        };
+        setCancelError(map[json.error] ?? "Gagal membatalkan pesanan. Coba lagi.");
+        setConfirmCancel(false);
+        return;
+      }
+      setConfirmCancel(false);
+      await load(true);
+    } catch {
+      setCancelError("Koneksi bermasalah. Coba lagi.");
+    } finally {
+      setCanceling(false);
+    }
+  };
+
   const copy = async (text: string, key: string) => {
     const ok = await copyText(text);
     if (ok) {
@@ -311,12 +353,16 @@ export default function OrderPage() {
   if (!data) return null;
 
   const { order, product, settings, codes } = data;
+  const items = data.items ?? [];
   const storeName = settings.store_name || "Cyyrell Store";
   const payMethod = String(order.payment_method || settings.payment_method || "dana") === "qris" ? "qris" : "dana";
   const danaNumber = settings.dana_number || "085640430654";
   const isPaid = order.status === "PAID";
-  const isExpired = order.status === "EXPIRED" || (countdown.expired && order.status === "PENDING");
-  const canUpload = !isPaid && !isExpired;
+  const isCanceled = order.status === "CANCELED";
+  const isExpired =
+    order.status === "EXPIRED" || (countdown.expired && order.status === "PENDING");
+  const canUpload = !isPaid && !isExpired && !isCanceled;
+  const canCancel = order.status === "PENDING" && !isExpired && !countdown.expired;
   const showCountdown = !isPaid && !isExpired && (order.status === "PENDING" || order.status === "REJECTED");
   const shownProof = previewUrl || order.proof_preview_url || null;
 
@@ -355,17 +401,44 @@ export default function OrderPage() {
           </span>
         </div>
 
-        <div className="mt-4 flex items-center gap-3 rounded-2xl border border-line bg-surface-soft p-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={product?.badge_image || "/assets/icon-192.png"}
-            alt={product?.name || "Produk"}
-            className="h-14 w-14 rounded-xl border border-line bg-surface object-contain p-0.5"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-extrabold text-ink">{product?.name ?? "Produk"}</p>
-            <p className="text-xs text-muted">{order.qty} × {rupiah(order.base_amount / Math.max(order.qty, 1))}</p>
-            <p className="truncate text-[11px] text-muted">Email: {order.buyer_email}</p>
+        <div className="mt-4 space-y-2">
+          {(items.length > 0
+            ? items
+            : [
+                {
+                  product_id: "p",
+                  name: product?.name ?? "Produk",
+                  price: order.base_amount / Math.max(order.qty, 1),
+                  qty: order.qty,
+                  image: product?.badge_image ?? null,
+                },
+              ]
+          ).map((it) => (
+            <div
+              key={`${it.product_id}-${it.price}`}
+              className="flex items-center gap-3 rounded-2xl border border-line bg-surface-soft p-3"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={it.image || product?.badge_image || "/assets/icon-192.png"}
+                alt={it.name}
+                className="h-12 w-12 shrink-0 rounded-xl border border-line bg-surface object-contain p-0.5"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-extrabold text-ink">{it.name}</p>
+                <p className="text-xs text-muted">
+                  {it.qty} × {rupiah(it.price)}
+                </p>
+              </div>
+              <p className="shrink-0 text-sm font-extrabold text-ink">{rupiah(it.price * it.qty)}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-3 flex items-center justify-between rounded-2xl bg-surface px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-[11px] text-muted">Email Pembeli</p>
+            <p className="truncate text-[11px] font-semibold text-ink">{order.buyer_email}</p>
           </div>
           <div className="text-right">
             <p className="text-[11px] text-muted">Total</p>
@@ -468,6 +541,19 @@ export default function OrderPage() {
         </section>
       )}
 
+      {/* CANCELED */}
+      {isCanceled && (
+        <section className="card mt-4 p-5 text-center">
+          <p className="text-base font-extrabold text-ink">Pesanan Dibatalkan</p>
+          <p className="mt-1 text-xs leading-5 text-muted">
+            Kamu membatalkan pesanan ini. Kode yang sempat ditahan sudah dilepas untuk pembeli lain.
+          </p>
+          <Link href="/" className="btn-pink mt-4 inline-block px-6 py-2.5 text-sm">
+            Belanja Lagi
+          </Link>
+        </section>
+      )}
+
       {/* EXPIRED */}
       {isExpired && (
         <section className="card mt-4 p-5 text-center">
@@ -480,8 +566,57 @@ export default function OrderPage() {
       )}
 
       {/* Payment & proof upload */}
-      {!isPaid && !isExpired && (
+      {!isPaid && !isExpired && !isCanceled && (
         <>
+          {canCancel ? (
+            <section className="card mt-4 p-4">
+              {!confirmCancel ? (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-ink">Berubah pikiran?</p>
+                    <p className="text-[11px] leading-5 text-muted">
+                      Batalkan pesanan ini sebelum membayar. Kode yang ditahan akan dilepas.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setConfirmCancel(true)}
+                    className="btn-soft shrink-0 px-4 py-2 text-[11px] text-[#8a2545]"
+                  >
+                    Batalkan Pesanan
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <p className="text-xs font-extrabold text-ink">Yakin batalkan pesanan ini?</p>
+                  <p className="mt-1 text-[11px] leading-5 text-muted">
+                    Invoice {order.invoice_code} akan ditutup dan tidak bisa dipakai lagi.
+                  </p>
+                  {cancelError ? (
+                    <p className="mt-2 rounded-xl border border-[#e68bbe] bg-[#ffe3ef] px-3 py-2 text-[11px] font-semibold text-[#8a2545]">
+                      {cancelError}
+                    </p>
+                  ) : null}
+                  <div className="mt-3 flex items-center gap-2">
+                    <button
+                      onClick={() => setConfirmCancel(false)}
+                      disabled={canceling}
+                      className="btn-soft flex-1 py-2 text-xs disabled:opacity-50"
+                    >
+                      Jangan, lanjut bayar
+                    </button>
+                    <button
+                      onClick={cancelOrder}
+                      disabled={canceling}
+                      className="btn-pink flex-1 py-2 text-xs disabled:opacity-50"
+                    >
+                      {canceling ? "Membatalkan..." : "Ya, Batalkan"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          ) : null}
+
           <section className="card reveal mt-4 p-5" style={{ animationDelay: "80ms" }}>
             {payMethod === "dana" ? (
               <>

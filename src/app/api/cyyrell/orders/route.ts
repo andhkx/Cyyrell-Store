@@ -38,6 +38,28 @@ export async function GET(req: Request) {
       for (const p of prods ?? []) names[p.id] = p.name;
     }
 
+    // Item keranjang per order (multi-produk).
+    const orderIds = list.map((o) => o.id);
+    const itemsMap: Record<
+      string,
+      Array<{ product_id: string; product_name: string; price: number; qty: number }>
+    > = {};
+    if (orderIds.length) {
+      const { data: allItems } = await db
+        .from("order_items")
+        .select("order_id,product_id,product_name,price,qty")
+        .in("order_id", orderIds)
+        .order("created_at", { ascending: true });
+      for (const it of allItems ?? []) {
+        (itemsMap[it.order_id] ??= []).push({
+          product_id: it.product_id,
+          product_name: it.product_name,
+          price: it.price,
+          qty: it.qty,
+        });
+      }
+    }
+
     const proofPaths = list.map((o) => o.proof_url).filter((p): p is string => !!p);
     const signedMap: Record<string, string> = {};
     if (proofPaths.length) {
@@ -54,6 +76,7 @@ export async function GET(req: Request) {
       orders: list.map((o) => ({
         ...o,
         product_name: names[o.product_id] ?? "Produk",
+        items: itemsMap[o.id] ?? [],
         proof_signed_url: o.proof_url ? signedMap[o.proof_url] ?? null : null,
       })),
     });

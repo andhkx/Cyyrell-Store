@@ -29,6 +29,38 @@ export async function GET(_req: Request, ctx: { params: Promise<{ invoice_code: 
       .eq("id", order.product_id)
       .maybeSingle();
 
+    const { data: items } = await db
+      .from("order_items")
+      .select("product_id,product_name,price,qty")
+      .eq("order_id", order.id)
+      .order("created_at", { ascending: true });
+
+    const itemRows = (items ?? []).length
+      ? items!
+      : [
+          {
+            product_id: order.product_id,
+            product_name: product?.name ?? "Produk",
+            price: Math.round((order.base_amount ?? 0) / Math.max(1, order.qty ?? 1)),
+            qty: order.qty ?? 1,
+          },
+        ];
+
+    const itemPids = Array.from(new Set(itemRows.map((i) => i.product_id)));
+    const imageMap: Record<string, string | null> = {};
+    if (itemPids.length) {
+      const { data: prods } = await db.from("products").select("id,badge_image").in("id", itemPids);
+      for (const p of prods ?? []) imageMap[p.id] = (p.badge_image as string | null) ?? null;
+    }
+
+    const safeItems = itemRows.map((i) => ({
+      product_id: i.product_id,
+      name: i.product_name,
+      price: i.price,
+      qty: i.qty,
+      image: imageMap[i.product_id] ?? null,
+    }));
+
     const { data: settingsRows } = await db
       .from("settings")
       .select("key,value")
@@ -95,6 +127,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ invoice_code: 
       ok: true,
       order: safeOrder,
       product,
+      items: safeItems,
       settings,
       codes,
     });

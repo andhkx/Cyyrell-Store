@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -52,8 +52,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [muted, setMuted] = useState(false);
   const [notifPerm, setNotifPerm] = useState<string>("default");
   const [apkInstalled, setApkInstalled] = useState<string | null>(null);
+  const apkModeRef = useRef(false);
 
   useEffect(() => {
+    // Di APK, NotifyService (native) sudah mengabari notifikasi semua event.
+    // Jadi jalur web tidak perlu memicu notifikasi kedua (anti-dobel).
+    apkModeRef.current = typeof navigator !== "undefined" && /CyyrellAdminApp\//.test(navigator.userAgent);
     setMuted(isChimeMuted());
     setNotifPerm(notificationPermission());
     const onMute = () => setMuted(isChimeMuted());
@@ -81,7 +85,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         setRefreshKey((k) => k + 1);
         if (type === "new_order") {
           playChime("admin");
-          fireNotification(
+          if (!apkModeRef.current) fireNotification(
             "Pesanan Baru — Cyyrell Store",
             "Ada pesanan baru masuk. Cek halaman Pesanan.",
             "/cyyrell/pesanan",
@@ -89,7 +93,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           );
         } else if (type === "new_proof") {
           playChime("admin");
-          fireNotification(
+          if (!apkModeRef.current) fireNotification(
             "Bukti Pembayaran Baru",
             "Pembeli mengunggah bukti pembayaran. Segera verifikasi.",
             "/cyyrell/pesanan",
@@ -97,7 +101,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           );
         } else if (type === "new_chat") {
           playChime("admin");
-          fireNotification(
+          if (!apkModeRef.current) fireNotification(
             "Pesan Chat Baru",
             "Ada pesan baru dari pembeli di Live Chat.",
             "/cyyrell/chat",

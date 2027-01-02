@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { MessageCircle, Send, X } from "lucide-react";
+import { ImagePlus, MessageCircle, Send, X } from "lucide-react";
+import { compressImage } from "@/lib/image";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { fireNotification, playChime } from "@/lib/notify";
 import { EVENT_CHAT, topicChat } from "@/lib/realtime";
@@ -12,6 +13,7 @@ type Msg = {
   sender_role: "BUYER" | "ADMIN";
   message: string;
   created_at: string;
+  image_url?: string | null;
 };
 
 function getToken(): string {
@@ -43,6 +45,11 @@ export default function LiveChatWrapper() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [compressing, setCompressing] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
 
   const openRef = useRef(false);
   const seenRef = useRef<Set<string>>(new Set());
@@ -164,11 +171,88 @@ export default function LiveChatWrapper() {
     if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, open]);
 
+  const clearImage = () => {
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+    setImagePreview(null);
+    setImageFile(null);
+  };
+
+  const pickImage = async (file: File | null) => {
+    setSendError("");
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setSendError("Format harus PNG, JPG, atau WEBP.");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setSendError("Ukuran gambar terlalu besar (maksimal 20MB).");
+      return;
+    }
+    setCompressing(true);
+    try {
+      const optimized = await compressImage(file, { maxDim: 1400, maxBytes: 700 * 1024 });
+      if (optimized.size > 3 * 1024 * 1024) {
+        setSendError("Gambar masih terlalu besar setelah dikompres.");
+        return;
+      }
+      clearImage();
+      setImageFile(optimized);
+      setImagePreview(URL.createObjectURL(optimized));
+    } catch {
+      setSendError("Gagal memproses gambar.");
+    } finally {
+      setCompressing(false);
+    }
+  };
+
+  const sendImage = async () => {
+    const t = tokenRef.current;
+    if (!t || !imageFile || sending) return;
+    setSending(true);
+    setSendError("");
+    try {
+      const fd = new FormData();
+      fd.append("token", t);
+      fd.append("file", imageFile);
+      fd.append("caption", text.trim());
+      const inv = localStorage.getItem("cyy_invoice");
+      const mail = localStorage.getItem("cyy_buyer_email");
+      if (inv) fd.append("invoice_code", inv);
+      if (mail) fd.append("buyer_email", mail);
+      const res = await fetch("/api/chat/image", { method: "POST", body: fd });
+      const json = await res.json();
+      if (!json.ok) {
+        const map: Record<string, string> = {
+          FILE_REQUIRED: "Pilih gambar dulu.",
+          MIME_NOT_ALLOWED: "Format harus PNG, JPG, atau WEBP.",
+          FILE_TOO_LARGE: "Ukuran maksimal 3MB.",
+          TOO_MANY_REQUESTS: "Terlalu banyak kirim gambar. Tunggu sebentar.",
+        };
+        setSendError(map[json.error] ?? "Gagal mengirim gambar. Coba lagi.");
+        return;
+      }
+      const sent = json.message as Msg;
+      setText("");
+      clearImage();
+      setMessages((prev) => [...prev, sent]);
+      seenRef.current.add(sent.id);
+    } catch {
+      setSendError("Koneksi bermasalah. Coba lagi.");
+    } finally {
+      setSending(false);
+    }
+  };
+
   const send = async () => {
+    if (imageFile) {
+      await sendImage();
+      return;
+    }
     const t = tokenRef.current;
     const msg = text.trim();
     if (!t || !msg || sending) return;
     setSending(true);
+    setSendError("");
     try {
       const res = await fetch("/api/chat/send", {
         method: "POST",
@@ -264,7 +348,19 @@ export default function LiveChatWrapper() {
                         : "rounded-bl-md border border-line bg-surface text-ink"
                     }`}
                   >
-                    <p className="whitespace-pre-wrap break-words">{m.message}</p>
+                    {m.image_url ? (
+                      <a href={m.image_url} target="_blank" rel="noreferrer" className="block">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={m.image_url}
+                          alt="Foto dari chat"
+                          className="max-h-52 w-full rounded-xl border border-line object-contain"
+                        />
+                      </a>
+                    ) : null}
+                    {m.message ? (
+                      <p className="whitespace-pre-wrap break-words">{m.message}</p>
+                    ) : null}
                     <p className="mt-1 text-right text-[10px] opacity-60">{timeShort(m.created_at)}</p>
                   </div>
                 </div>
@@ -272,28 +368,80 @@ export default function LiveChatWrapper() {
               <div ref={bottomRef} />
             </div>
 
-            <div className="flex items-end gap-2 border-t border-line bg-surface-soft p-3">
-              <textarea
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    send();
-                  }
+            <div className="border-t border-line bg-surface-soft p-3">
+              {sendError ? (
+                <p className="mb-2 rounded-xl border border-[#e68bbe] bg-[#ffe3ef] px-3 py-2 text-[11px] font-semibold text-[#8a2545]">
+                  {sendError}
+                </p>
+              ) : null}
+
+              {imagePreview ? (
+                <div className="mb-2 flex items-start gap-2 rounded-2xl border border-line bg-surface p-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={imagePreview} alt="Pratinjau foto" className="h-16 w-16 rounded-xl object-cover" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-bold text-ink">Foto siap dikirim</p>
+                    <p className="truncate text-[10px] text-muted">
+                      {imageFile?.name} · {Math.max(1, Math.round((imageFile?.size ?? 0) / 1024))} KB
+                    </p>
+                    <button
+                      onClick={clearImage}
+                      disabled={sending}
+                      className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-[#8a2545]"
+                    >
+                      <X size={11} /> Batalkan
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const picked = e.target.files?.[0] ?? null;
+                  e.currentTarget.value = "";
+                  void pickImage(picked);
                 }}
-                rows={1}
-                placeholder="Tulis pesan..."
-                className="field max-h-24 min-h-[42px] resize-none rounded-2xl py-2.5"
               />
-              <button
-                onClick={send}
-                disabled={sending || !text.trim()}
-                aria-label="Kirim pesan"
-                className="btn-pink grid h-[42px] w-[42px] shrink-0 place-items-center"
-              >
-                <Send size={17} />
-              </button>
+
+              <div className="flex items-end gap-2">
+                <button
+                  onClick={() => imageInputRef.current?.click()}
+                  disabled={compressing || sending}
+                  aria-label="Kirim foto"
+                  title="Kirim foto (mis. bukti pembayaran)"
+                  className="btn-soft grid h-[42px] w-[42px] shrink-0 place-items-center disabled:opacity-50"
+                >
+                  <ImagePlus size={17} />
+                </button>
+                <textarea
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }}
+                  rows={1}
+                  placeholder={imageFile ? "Tambah keterangan foto (opsional)..." : "Tulis pesan..."}
+                  className="field max-h-24 min-h-[42px] flex-1 resize-none rounded-2xl py-2.5"
+                />
+                <button
+                  onClick={send}
+                  disabled={sending || compressing || (!text.trim() && !imageFile)}
+                  aria-label="Kirim pesan"
+                  className="btn-pink grid h-[42px] w-[42px] shrink-0 place-items-center disabled:opacity-50"
+                >
+                  <Send size={17} />
+                </button>
+              </div>
+              <p className="mt-1.5 text-[10px] text-muted">
+                Foto otomatis dikompres. Riwayat chat dihapus otomatis setelah 7 hari.
+              </p>
             </div>
           </motion.div>
         )}

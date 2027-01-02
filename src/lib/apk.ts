@@ -3,8 +3,8 @@
  * File APK ada di public/downloads/cyyrell-admin.apk.
  * Catatan: setelah build APK baru, samakan angka di sini + di AndroidManifest.java.
  */
-export const APK_VERSION = "1.3.0";
-export const APK_VERSION_CODE = 4;
+export const APK_VERSION = "1.4.0";
+export const APK_VERSION_CODE = 5;
 export const APK_URL = "/downloads/cyyrell-admin.apk";
 export const APK_NOTES = "Notifikasi native APK admin (pesanan, bukti bayar, chat).";
 

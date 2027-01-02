@@ -8,6 +8,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const db = supabaseAdmin();
+    // Bersihkan chat yang lebih tua dari 7 hari (best-effort, ringan).
+    await db.rpc("purge_expired_chats").then(() => null, () => null);
     const [ordersRes, proofsRes, msgsRes, roomsRes] = await Promise.all([
       db
         .from("orders")
