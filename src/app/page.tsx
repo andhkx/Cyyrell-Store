@@ -181,6 +181,8 @@ export default function HomePage() {
   const [settings, setSettings] = useState<Settings>({});
   const [view, setView] = useState<"grid" | "swipe">("grid");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // "buy" = langsung buat invoice (pakai Cloudflare), "cart" = cuma tambah ke keranjang.
+  const [sheetMode, setSheetMode] = useState<"buy" | "cart">("buy");
   const [selectedVariantId, setSelectedVariantId] = useState("");
   const [qty, setQty] = useState(1);
   const [email, setEmail] = useState("");
@@ -346,8 +348,9 @@ export default function HomePage() {
     );
   }, [selectedItem, availableVariants, selectedVariantId]);
 
-  const openItem = (item: DisplayItem) => {
+  const openItem = (item: DisplayItem, mode: "buy" | "cart" = "buy") => {
     if (item.stock <= 0) return;
+    setSheetMode(mode);
     setSelectedKey(item.key);
     const first = item.variants.find((v) => v.stock > 0) ?? item.variants[0];
     setSelectedVariantId(first?.id ?? "");
@@ -413,24 +416,6 @@ export default function HomePage() {
     }
   };
 
-  const addItemToCart = (item: DisplayItem) => {
-    if (item.stock <= 0) return;
-    const v = item.variants.find((x) => x.stock > 0) ?? item.variants[0];
-    if (!v) return;
-    addToCart(
-      {
-        product_id: v.id,
-        name: item.isGroup && v.days ? `${item.title} ${v.days} Hari` : item.title,
-        price: v.price,
-        image: item.image,
-        days: v.days,
-      },
-      1,
-    );
-    setAddedId(item.key);
-    setTimeout(() => setAddedId((k) => (k === item.key ? "" : k)), 1200);
-  };
-
   /** Tambahkan varian terpilih (dari sheet produk) ke keranjang. */
   const addSelectedToCart = () => {
     if (!selectedItem || !selectedVariant) return;
@@ -447,8 +432,10 @@ export default function HomePage() {
       },
       qty,
     );
+    setAddedId(selectedItem.key);
+    setTimeout(() => setAddedId((k) => (k === selectedItem.key ? "" : k)), 1400);
     setSelectedKey(null);
-    setCartOpen(true);
+    setError("");
   };
 
   const submitCartOrder = async () => {
@@ -555,7 +542,7 @@ export default function HomePage() {
             {out ? "Stok Habis" : item.isGroup ? "Pilih Durasi" : "Beli Sekarang"}
           </button>
           <button
-            onClick={() => addItemToCart(item)}
+            onClick={() => openItem(item, "cart")}
             disabled={out}
             aria-label={`Tambah ${item.title} ke keranjang`}
             title="Tambah ke keranjang"
@@ -980,22 +967,24 @@ export default function HomePage() {
                   </div>
                 ) : null}
 
-                <div>
-                  <label htmlFor="buyer-email" className="mb-1.5 block text-xs font-bold text-ink">
-                    Email Pembeli
-                  </label>
-                  <input
-                    id="buyer-email"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    placeholder="nama@email.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="field"
-                  />
-                  <p className="mt-1 text-[11px] text-muted">Invoice & kode akan terhubung ke email ini.</p>
-                </div>
+                {sheetMode === "buy" ? (
+                  <div>
+                    <label htmlFor="buyer-email" className="mb-1.5 block text-xs font-bold text-ink">
+                      Email Pembeli
+                    </label>
+                    <input
+                      id="buyer-email"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      placeholder="nama@email.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="field"
+                    />
+                    <p className="mt-1 text-[11px] text-muted">Invoice & kode akan terhubung ke email ini.</p>
+                  </div>
+                ) : null}
 
                 <div className="flex items-center justify-between rounded-2xl border border-line bg-surface-soft px-4 py-3">
                   <div>
@@ -1034,30 +1023,51 @@ export default function HomePage() {
                   </p>
                 ) : null}
 
-                <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
-                {TURNSTILE_ENABLED && !turnstileToken ? (
-                  <p className="text-center text-[11px] text-muted">Selesaikan verifikasi keamanan di atas dulu.</p>
-                ) : null}
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={addSelectedToCart}
-                    disabled={selectedVariant.stock <= 0 || submitting}
-                    className="btn-soft flex shrink-0 items-center justify-center gap-1.5 px-4 py-3 text-xs disabled:opacity-50"
-                    aria-label="Tambah ke keranjang"
-                  >
-                    <ShoppingCart size={15} /> Keranjang
-                  </button>
-                  <button
-                    onClick={submitOrder}
-                    disabled={submitting || selectedVariant.stock <= 0 || (TURNSTILE_ENABLED && !turnstileToken)}
-                    className="btn-pink flex min-w-0 flex-1 items-center justify-center gap-2 py-3 text-sm"
-                  >
-                    {submitting ? "Membuat Invoice..." : `Beli Sekarang`}
-                  </button>
-                </div>
-                <p className="text-center text-[11px] text-muted">
-                  Beli beberapa produk sekaligus lewat keranjang.
-                </p>
+                {sheetMode === "buy" ? (
+                  <>
+                    <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
+                    {TURNSTILE_ENABLED && !turnstileToken ? (
+                      <p className="text-center text-[11px] text-muted">
+                        Selesaikan verifikasi keamanan di atas dulu.
+                      </p>
+                    ) : null}
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={addSelectedToCart}
+                        disabled={selectedVariant.stock <= 0 || submitting}
+                        className="btn-soft flex shrink-0 items-center justify-center gap-1.5 px-4 py-3 text-xs disabled:opacity-50"
+                        aria-label="Tambah ke keranjang"
+                      >
+                        <ShoppingCart size={15} /> Keranjang
+                      </button>
+                      <button
+                        onClick={submitOrder}
+                        disabled={
+                          submitting || selectedVariant.stock <= 0 || (TURNSTILE_ENABLED && !turnstileToken)
+                        }
+                        className="btn-pink flex min-w-0 flex-1 items-center justify-center gap-2 py-3 text-sm"
+                      >
+                        {submitting ? "Membuat Invoice..." : "Beli Sekarang"}
+                      </button>
+                    </div>
+                    <p className="text-center text-[11px] text-muted">
+                      Beli beberapa produk sekaligus lewat keranjang.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      onClick={addSelectedToCart}
+                      disabled={selectedVariant.stock <= 0 || submitting}
+                      className="btn-pink flex w-full items-center justify-center gap-2 py-3 text-sm disabled:opacity-50"
+                    >
+                      <ShoppingCart size={15} /> {addedId === selectedKey ? "Ditambahkan!" : "Tambah ke Keranjang"}
+                    </button>
+                    <p className="text-center text-[11px] text-muted">
+                      Email & pembayaran diisi di keranjang saat mau bayar.
+                    </p>
+                  </>
+                )}
               </div>
             </motion.div>
           </>

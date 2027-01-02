@@ -5,11 +5,13 @@ import { rupiah, formatDate, STATUS_LABEL } from "@/lib/format";
 import type { AdminOrder } from "./types";
 import { ORDER_STATUS_STYLE } from "./types";
 import Pagination from "./Pagination";
+import { useConfirm } from "./useConfirm";
 
 const FILTERS = ["ALL", "PENDING", "WAITING_VERIFICATION", "PAID", "REJECTED", "EXPIRED"];
 const PER_PAGE = 10;
 
 export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
+  const [confirmEl, ask] = useConfirm();
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState("ALL");
@@ -51,7 +53,17 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
 
   const approve = async (o: AdminOrder) => {
     if (busyId) return;
-    if (!window.confirm(`ACC pembayaran ${o.invoice_code} senilai ${rupiah(o.total_amount)}? Kode akan langsung dikirim ke pembeli.`)) return;
+    const ok = await ask({
+      title: `ACC pembayaran ${o.invoice_code}?`,
+      message: (
+        <>
+          Nominal <span className="font-bold text-ink">{rupiah(o.total_amount)}</span>. Kode aktivasi
+          langsung dikirim ke pembeli setelah di-ACC.
+        </>
+      ),
+      confirmLabel: "ACC Sekarang",
+    });
+    if (!ok) return;
     setBusyId(o.id);
     setMessage("");
     try {
@@ -74,12 +86,13 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
 
   const remove = async (o: AdminOrder) => {
     if (busyId) return;
-    if (
-      !window.confirm(
-        `Hapus pesanan ${o.invoice_code}? Kode yang tertaut dikembalikan ke stok dan pesanan hilang permanen.`,
-      )
-    )
-      return;
+    const ok = await ask({
+      title: `Hapus pesanan ${o.invoice_code}?`,
+      message: "Kode yang tertaut dikembalikan ke stok. Pesanan hilang permanen dan tidak bisa dikembalikan.",
+      confirmLabel: "Hapus Pesanan",
+      tone: "danger",
+    });
+    if (!ok) return;
     setBusyId(o.id);
     setMessage("");
     try {
@@ -125,6 +138,7 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
 
   return (
     <div className="space-y-4">
+      {confirmEl}
       <div className="card p-4">
         <form
           onSubmit={(e) => {

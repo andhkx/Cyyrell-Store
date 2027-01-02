@@ -7,6 +7,7 @@ import type { AdminCategory, AdminProduct } from "./types";
 import { BADGE_OPTIONS } from "./types";
 import { codePrefix, isGsProduct } from "@/lib/codes";
 import Pagination from "./Pagination";
+import { useConfirm } from "./useConfirm";
 
 type ProductForm = {
   id?: string;
@@ -20,6 +21,7 @@ type ProductForm = {
 };
 
 export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
+  const [confirmEl, ask] = useConfirm();
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -179,7 +181,13 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
   };
 
   const deleteProduct = async (p: AdminProduct) => {
-    if (!window.confirm(`Hapus produk ${p.name}? Kode stok yang belum terjual ikut terhapus.`)) return;
+    const ok = await ask({
+      title: `Hapus produk ${p.name}?`,
+      message: "Kode stok yang belum terjual ikut terhapus dan tidak bisa dikembalikan.",
+      confirmLabel: "Hapus Produk",
+      tone: "danger",
+    });
+    if (!ok) return;
     setMessage("");
     try {
       const res = await fetch(`/api/cyyrell/products?id=${encodeURIComponent(p.id)}`, { method: "DELETE" });
@@ -246,7 +254,13 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
   };
 
   const deleteCategory = async (c: AdminCategory) => {
-    if (!window.confirm(`Hapus kategori ${c.name}?`)) return;
+    const ok = await ask({
+      title: `Hapus kategori ${c.name}?`,
+      message: "Kategori hanya bisa dihapus kalau tidak punya produk aktif.",
+      confirmLabel: "Hapus Kategori",
+      tone: "danger",
+    });
+    if (!ok) return;
     try {
       const res = await fetch(`/api/cyyrell/categories?id=${encodeURIComponent(c.id)}`, { method: "DELETE" });
       const json = await res.json();
@@ -259,6 +273,7 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
 
   return (
     <div className="space-y-4">
+      {confirmEl}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-extrabold text-ink">Daftar Produk</h2>

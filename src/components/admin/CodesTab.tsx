@@ -11,6 +11,7 @@ import {
   type CodeProduct,
 } from "@/lib/codes";
 import Pagination from "./Pagination";
+import { useConfirm } from "./useConfirm";
 
 type Summary = Record<string, { AVAILABLE: number; RESERVED: number; SOLD: number; EXPIRED: number }>;
 type CodeRow = {
@@ -80,6 +81,7 @@ function expiryCountdown(iso: string): { text: string; expired: boolean; soon: b
 }
 
 export default function CodesTab({ refreshKey }: { refreshKey: number }) {
+  const [confirmEl, ask] = useConfirm();
   const [products, setProducts] = useState<CodeProduct[]>([]);
   const [summary, setSummary] = useState<Summary>({});
   const [scopeSummary, setScopeSummary] = useState<ScopeSummary>({ AVAILABLE: 0, RESERVED: 0, SOLD: 0, EXPIRED: 0 });
@@ -304,7 +306,17 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
   };
 
   const deleteCode = async (c: CodeRow) => {
-    if (!window.confirm(`Hapus kode ${c.code}?`)) return;
+    const ok = await ask({
+      title: "Hapus kode ini?",
+      message: (
+        <>
+          <span className="font-mono text-[11px] text-ink">{c.code}</span> akan dihapus permanen.
+        </>
+      ),
+      confirmLabel: "Hapus Kode",
+      tone: "danger",
+    });
+    if (!ok) return;
     try {
       const res = await fetch(`/api/cyyrell/codes?id=${encodeURIComponent(c.id)}`, { method: "DELETE" });
       const json = await res.json();
@@ -329,6 +341,7 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
 
   return (
     <div className="space-y-4">
+      {confirmEl}
       <div className="card p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

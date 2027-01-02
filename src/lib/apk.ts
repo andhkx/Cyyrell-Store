@@ -4,8 +4,8 @@
  * Catatan: setelah build APK baru, samakan angka di sini + di AndroidManifest.java
  * dan ganti nama file APK di public/downloads sesuai versinya.
  */
-export const APK_VERSION = "1.4.0";
-export const APK_VERSION_CODE = 5;
+export const APK_VERSION = "1.5.0";
+export const APK_VERSION_CODE = 6;
 
 /** Nama file APK mengikuti versi: CyyrellStore-V1.4.apk (versi 1.4.x -> V1.4). */
 export function apkFileName(version: string = APK_VERSION): string {
