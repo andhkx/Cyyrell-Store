@@ -20,12 +20,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ invoice_code: 
 
     const { data: order } = await db
       .from("orders")
-      .select("id,status,proof_url")
+      .select("id,status,proof_url,expires_at")
       .eq("invoice_code", code)
       .maybeSingle();
     if (!order) return NextResponse.json({ ok: false, error: "NOT_FOUND" }, { status: 404 });
     if (!["PENDING", "WAITING_VERIFICATION", "REJECTED"].includes(order.status))
       return NextResponse.json({ ok: false, error: "STATUS_LOCKED" }, { status: 409 });
+    if (order.status === "PENDING" && new Date(order.expires_at).getTime() < Date.now())
+      return NextResponse.json({ ok: false, error: "ORDER_EXPIRED" }, { status: 409 });
 
     const form = await req.formData().catch(() => null);
     const file = form?.get("file");

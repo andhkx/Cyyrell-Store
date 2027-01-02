@@ -16,7 +16,7 @@ export async function GET() {
       ),
       db.from("orders").select("total_amount").eq("status", "PAID"),
       db.from("products").select("id,name,is_active,sort_order").order("sort_order"),
-      db.from("product_codes").select("product_id").eq("status", "AVAILABLE"),
+      db.from("product_codes").select("product_id").eq("status", "AVAILABLE").gt("expires_at", new Date().toISOString()),
       db.from("chat_rooms").select("unread_admin_count"),
       db
         .from("orders")

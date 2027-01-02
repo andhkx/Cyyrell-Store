@@ -287,6 +287,21 @@ input[type="number"]::-webkit-inner-spin-button {
   }
 }
 
+/* ---------- admin page transition ---------- */
+.admin-page {
+  animation: admin-page-in 0.28s cubic-bezier(0.22, 0.8, 0.36, 1) both;
+}
+@keyframes admin-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* ---------- light static accents ---------- */
 .pulse-glow {
   box-shadow: 0 0 0 4px rgba(230, 139, 190, 0.16);
@@ -298,7 +313,8 @@ input[type="number"]::-webkit-inner-spin-button {
 @media (prefers-reduced-motion: reduce) {
   .marquee-track,
   .heart-loader,
-  .heart-loader path {
+  .heart-loader path,
+  .admin-page {
     animation: none !important;
   }
 }

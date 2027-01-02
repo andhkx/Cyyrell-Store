@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 
 const MAX_BATCH = 2000;
 const PER_PAGE = 10;
-const STATUSES = ["AVAILABLE", "RESERVED", "SOLD"];
+const STATUSES = ["AVAILABLE", "RESERVED", "SOLD", "EXPIRED"];
+type CodeSummary = { AVAILABLE: number; RESERVED: number; SOLD: number; EXPIRED: number };
 
 type ProductRow = CodeProduct & { price: number; is_active: boolean; sort_order: number };
 
@@ -33,38 +34,43 @@ export async function GET(req: Request) {
     const category = url.searchParams.get("category") === "gs" ? "gs" : "role";
     const productId = url.searchParams.get("product_id") ?? "";
     const status = (url.searchParams.get("status") ?? "").toUpperCase();
+    const q = (url.searchParams.get("q") ?? "").replace(/[%_]/g, "").trim().slice(0, 80);
     const page = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
 
     const db = supabaseAdmin();
     // Lepas kode RESERVED dari order kedaluwarsa (lazy) supaya status Menunggu akurat.
     await db.rpc("release_expired_order_codes");
 
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.parse(nowIso);
     const [products, allRes] = await Promise.all([
       loadCatalog(db),
-      db.from("product_codes").select("product_id,status"),
+      db.from("product_codes").select("product_id,status,expires_at"),
     ]);
     if (allRes.error) throw allRes.error;
 
-    const summary: Record<string, { AVAILABLE: number; RESERVED: number; SOLD: number }> = {};
+    const summary: Record<string, CodeSummary> = {};
     for (const row of allRes.data ?? []) {
-      if (!summary[row.product_id]) summary[row.product_id] = { AVAILABLE: 0, RESERVED: 0, SOLD: 0 };
-      const st = row.status as "AVAILABLE" | "RESERVED" | "SOLD";
+      if (!summary[row.product_id]) {
+        summary[row.product_id] = { AVAILABLE: 0, RESERVED: 0, SOLD: 0, EXPIRED: 0 };
+      }
+      let st = row.status as keyof CodeSummary;
+      if (st === "AVAILABLE" && row.expires_at && Date.parse(row.expires_at) <= nowMs) st = "EXPIRED";
       if (summary[row.product_id][st] !== undefined) summary[row.product_id][st] += 1;
     }
 
     const catProducts = products.filter((p) => (category === "gs" ? isGsProduct(p) : !isGsProduct(p)));
-    const targetIds =
-      productId && catProducts.some((p) => p.id === productId)
-        ? [productId]
-        : catProducts.map((p) => p.id);
+    const scopeIds = catProducts.map((p) => p.id);
+    const targetIds = productId && scopeIds.includes(productId) ? [productId] : scopeIds;
 
-    const scopeSummary = { AVAILABLE: 0, RESERVED: 0, SOLD: 0 };
-    for (const id of targetIds) {
+    const scopeSummary: CodeSummary = { AVAILABLE: 0, RESERVED: 0, SOLD: 0, EXPIRED: 0 };
+    for (const id of scopeIds) {
       const s = summary[id];
       if (!s) continue;
       scopeSummary.AVAILABLE += s.AVAILABLE;
       scopeSummary.RESERVED += s.RESERVED;
       scopeSummary.SOLD += s.SOLD;
+      scopeSummary.EXPIRED += s.EXPIRED;
     }
 
     let codes: Array<{
@@ -75,22 +81,36 @@ export async function GET(req: Request) {
       status: string;
       created_at: string;
       sold_at: string | null;
+      expires_at: string;
     }> = [];
     let total = 0;
 
     if (targetIds.length > 0) {
       let query = db
         .from("product_codes")
-        .select("id,product_id,code,status,created_at,sold_at", { count: "exact" })
+        .select("id,product_id,code,status,created_at,sold_at,expires_at", { count: "exact" })
         .in("product_id", targetIds)
+        .order("expires_at", { ascending: true })
         .order("created_at", { ascending: false });
-      if (STATUSES.includes(status)) query = query.eq("status", status);
+      if (status === "EXPIRED") {
+        query = query.eq("status", "AVAILABLE").lte("expires_at", nowIso);
+      } else if (status === "AVAILABLE") {
+        query = query.eq("status", "AVAILABLE").gt("expires_at", nowIso);
+      } else if (STATUSES.includes(status)) {
+        query = query.eq("status", status);
+      }
+      if (q) query = query.ilike("code", `%${q}%`);
       const from = (page - 1) * PER_PAGE;
       const { data, error, count } = await query.range(from, from + PER_PAGE - 1);
       if (error) throw error;
       total = count ?? 0;
       const names = new Map(products.map((p) => [p.id, p.name]));
-      codes = (data ?? []).map((c) => ({ ...c, product_name: names.get(c.product_id) ?? "Produk" }));
+      codes = (data ?? []).map((c) => ({
+        ...c,
+        status:
+          c.status === "AVAILABLE" && Date.parse(c.expires_at) <= nowMs ? "EXPIRED" : c.status,
+        product_name: names.get(c.product_id) ?? "Produk",
+      }));
     }
 
     return NextResponse.json({

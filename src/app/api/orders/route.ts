@@ -52,7 +52,8 @@ export async function POST(req: Request) {
         .from("product_codes")
         .select("id", { count: "exact", head: true })
         .eq("product_id", productId)
-        .eq("status", "AVAILABLE"),
+        .eq("status", "AVAILABLE")
+        .gt("expires_at", new Date().toISOString()),
     ]);
     if ((count ?? 0) < qty)
       return NextResponse.json({ ok: false, error: "INSUFFICIENT_STOCK", stock: count ?? 0 }, { status: 409 });
@@ -68,7 +69,8 @@ export async function POST(req: Request) {
       total_amount: total,
       status: "PENDING" as const,
       payment_method: paymentRow?.value === "qris" ? "qris" : "dana",
-      expires_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      // Batas pembayaran 30 menit: cukup untuk transfer + unggah bukti, stok tidak tertahan lama.
+      expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
     };
 
     let order: { id: string; invoice_code: string } | null = null;

@@ -27,7 +27,7 @@ export async function GET(req: Request) {
         .select("id,category_id,name,slug,price,badge_image,note,sort_order")
         .eq("is_active", true)
         .order("sort_order"),
-      db.from("product_codes").select("product_id").eq("status", "AVAILABLE"),
+      db.from("product_codes").select("product_id").eq("status", "AVAILABLE").gt("expires_at", new Date().toISOString()),
       db
         .from("settings")
         .select("key,value")

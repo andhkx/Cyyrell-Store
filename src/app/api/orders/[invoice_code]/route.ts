@@ -43,15 +43,16 @@ export async function GET(_req: Request, ctx: { params: Promise<{ invoice_code: 
     const settings: Record<string, string> = {};
     for (const s of settingsRows ?? []) settings[s.key] = s.value;
 
-    // Auto-expire unpaid orders past due (except PAID/REJECTED); done lazily on read.
+    // Auto-expire order yang belum upload bukti (PENDING) saja.
+    // WAITING_VERIFICATION tetap menunggu verifikasi admin walau lewat batas upload.
     let status = order.status as string;
-    if ((status === "PENDING" || status === "WAITING_VERIFICATION") && new Date(order.expires_at).getTime() < Date.now()) {
+    if (status === "PENDING" && new Date(order.expires_at).getTime() < Date.now()) {
       await db
         .from("product_codes")
         .update({ status: "AVAILABLE", order_id: null })
         .eq("order_id", order.id)
         .eq("status", "RESERVED");
-      await db.from("orders").update({ status: "EXPIRED" }).eq("id", order.id).in("status", ["PENDING", "WAITING_VERIFICATION"]);
+      await db.from("orders").update({ status: "EXPIRED" }).eq("id", order.id).eq("status", "PENDING");
       status = "EXPIRED";
     }
 

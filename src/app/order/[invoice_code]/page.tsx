@@ -243,6 +243,7 @@ export default function OrderPage() {
           MIME_NOT_ALLOWED: "Format harus PNG, JPG, atau WEBP.",
           FILE_TOO_LARGE: "Ukuran maksimal 3MB.",
           STATUS_LOCKED: "Status pesanan tidak bisa menerima bukti baru.",
+          ORDER_EXPIRED: "Batas waktu pembayaran sudah lewat. Buat pesanan baru.",
         };
         setUploadError(map[json.error] ?? "Upload gagal. Coba lagi.");
         return;
@@ -314,8 +315,9 @@ export default function OrderPage() {
   const payMethod = String(order.payment_method || settings.payment_method || "dana") === "qris" ? "qris" : "dana";
   const danaNumber = settings.dana_number || "085640430654";
   const isPaid = order.status === "PAID";
-  const isExpired = order.status === "EXPIRED" || (countdown.expired && (order.status === "PENDING" || order.status === "WAITING_VERIFICATION"));
-  const canUpload = !isPaid && order.status !== "EXPIRED";
+  const isExpired = order.status === "EXPIRED" || (countdown.expired && order.status === "PENDING");
+  const canUpload = !isPaid && !isExpired;
+  const showCountdown = !isPaid && !isExpired && (order.status === "PENDING" || order.status === "REJECTED");
   const shownProof = previewUrl || order.proof_preview_url || null;
 
   return (
@@ -371,14 +373,20 @@ export default function OrderPage() {
           </div>
         </div>
 
-        {!isPaid && order.status !== "EXPIRED" && (
+        {showCountdown && (
           <div className="mt-3 flex items-center justify-between rounded-2xl bg-surface px-4 py-2.5">
             <span className="flex items-center gap-1.5 text-xs font-bold text-ink">
               <Clock size={14} /> Batas pembayaran
             </span>
-            <span className={`font-mono text-sm font-extrabold ${isExpired ? "text-[#8a2545]" : "text-ink"}`}>
-              {isExpired ? "Kedaluwarsa" : countdown.text}
+            <span className="font-mono text-sm font-extrabold text-ink">{countdown.text}</span>
+          </div>
+        )}
+        {order.status === "WAITING_VERIFICATION" && (
+          <div className="mt-3 flex items-center justify-between rounded-2xl bg-surface px-4 py-2.5">
+            <span className="flex items-center gap-1.5 text-xs font-bold text-ink">
+              <Clock size={14} /> Menunggu verifikasi admin
             </span>
+            <span className="text-[11px] font-bold text-muted">Bukti sudah terkirim</span>
           </div>
         )}
       </section>
@@ -445,7 +453,7 @@ export default function OrderPage() {
       )}
 
       {/* REJECTED reason */}
-      {order.status === "REJECTED" && (
+      {order.status === "REJECTED" && !isExpired && (
         <section className="mt-4 rounded-2xl border border-[#f0a9bd] bg-[#ffe9ef] p-4">
           <div className="flex items-start gap-2.5">
             <XCircle size={18} className="mt-0.5 shrink-0 text-[#8a2545]" />
@@ -461,7 +469,7 @@ export default function OrderPage() {
       )}
 
       {/* EXPIRED */}
-      {order.status === "EXPIRED" && (
+      {isExpired && (
         <section className="card mt-4 p-5 text-center">
           <p className="text-base font-extrabold text-ink">Pesanan Kedaluwarsa</p>
           <p className="mt-1 text-xs leading-5 text-muted">
@@ -472,7 +480,7 @@ export default function OrderPage() {
       )}
 
       {/* Payment & proof upload */}
-      {!isPaid && order.status !== "EXPIRED" && (
+      {!isPaid && !isExpired && (
         <>
           <section className="card reveal mt-4 p-5" style={{ animationDelay: "80ms" }}>
             {payMethod === "dana" ? (

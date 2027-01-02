@@ -1,7 +1,8 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ImageUp, Pencil, Plus, Trash2, X } from "lucide-react";
 import { rupiah } from "@/lib/format";
+import { compressImage } from "@/lib/image";
 import type { AdminCategory, AdminProduct } from "./types";
 import { BADGE_OPTIONS } from "./types";
 import { codePrefix, isGsProduct } from "@/lib/codes";
@@ -26,6 +27,8 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
   const [modal, setModal] = useState<ProductForm | null>(null);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const [page, setPage] = useState(1);
 
   // category management
@@ -94,6 +97,37 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
       sort_order: String(p.sort_order),
       is_active: p.is_active,
     });
+  };
+
+  const uploadImage = async (file: File | null) => {
+    if (!file || uploading || !modal) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setModalError("Format foto harus PNG, JPG, atau WEBP.");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setModalError("Ukuran foto maksimal 20MB.");
+      return;
+    }
+    setUploading(true);
+    setModalError("");
+    try {
+      const optimized = await compressImage(file, { maxDim: 1000, maxBytes: 800 * 1024 });
+      const fd = new FormData();
+      fd.append("file", optimized);
+      const res = await fetch("/api/cyyrell/products/image", { method: "POST", body: fd });
+      const json = await res.json();
+      if (!json.ok) {
+        setModalError("Upload foto gagal.");
+        return;
+      }
+      setModal((prev) => (prev ? { ...prev, badge_image: json.url } : prev));
+    } catch {
+      setModalError("Koneksi bermasalah saat upload foto.");
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
   };
 
   const saveProduct = async () => {
@@ -392,23 +426,34 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-ink">Gambar Badge</label>
-                <div className="flex items-center gap-2">
+                <label className="mb-1 block text-xs font-bold text-ink">Foto Produk</label>
+                <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface-soft p-2.5">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={modal.badge_image || "/assets/icon-192.png"}
                     alt="Preview"
-                    className="h-12 w-12 rounded-xl border border-line object-cover"
+                    className="h-16 w-16 shrink-0 rounded-2xl border border-line bg-white object-cover"
                   />
-                  <select
-                    value={modal.badge_image}
-                    onChange={(e) => setModal({ ...modal, badge_image: e.target.value })}
-                    className="field flex-1"
-                  >
-                    {BADGE_OPTIONS.map((b) => (
-                      <option key={b} value={b}>{b.replace("/assets/", "")}</option>
-                    ))}
-                  </select>
+                  <div className="min-w-0 flex-1">
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => uploadImage(e.target.files?.[0] ?? null)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileRef.current?.click()}
+                      disabled={uploading}
+                      className="btn-pink flex items-center gap-1.5 px-4 py-2 text-xs"
+                    >
+                      <ImageUp size={14} /> {uploading ? "Mengunggah..." : "Pilih dari Galeri"}
+                    </button>
+                    <p className="mt-1.5 text-[10px] leading-4 text-muted">
+                      PNG/JPG/WEBP, otomatis dikompres. Foto tampil di kartu produk toko.
+                    </p>
+                  </div>
                 </div>
               </div>
               <div>

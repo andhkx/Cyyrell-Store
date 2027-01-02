@@ -14,7 +14,7 @@ export async function GET() {
         .select("id,category_id,name,slug,price,badge_image,note,is_active,sort_order,created_at")
         .order("sort_order"),
       db.from("categories").select("id,name,sort_order").order("sort_order"),
-      db.from("product_codes").select("product_id").eq("status", "AVAILABLE"),
+      db.from("product_codes").select("product_id").eq("status", "AVAILABLE").gt("expires_at", new Date().toISOString()),
     ]);
     if (prods.error) throw prods.error;
     if (cats.error) throw cats.error;
