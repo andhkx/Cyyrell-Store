@@ -227,6 +227,7 @@ body {
 .admin-modal {
   width: 100%;
   max-width: 34rem;
+  max-height: calc(100vh - 2rem);
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
   border-radius: 26px;
@@ -308,16 +309,14 @@ input[type="number"]::-webkit-inner-spin-button {
 .admin-page {
   animation: admin-page-in 0.28s cubic-bezier(0.22, 0.8, 0.36, 1) both;
 }
-/* Catatan: keyframe terakhir TIDAK boleh menyisakan transform — transform
-   membuat containing block baru sehingga modal `position: fixed` ikut halaman. */
+/* Tanpa transform sama sekali: animasi transform (walau berakhir di identity)
+   tetap membuat containing block untuk `position: fixed` di Chrome. */
 @keyframes admin-page-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: none;
   }
 }
 

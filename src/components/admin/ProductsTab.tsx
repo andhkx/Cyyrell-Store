@@ -8,6 +8,7 @@ import { BADGE_OPTIONS } from "./types";
 import { codePrefix, isGsProduct } from "@/lib/codes";
 import Pagination from "./Pagination";
 import { useConfirm } from "./useConfirm";
+import Portal from "./Portal";
 
 type ProductForm = {
   id?: string;
@@ -442,7 +443,8 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
 
       {/* Product editor modal */}
       {modal && (
-        <div className="sheet-backdrop" onClick={() => !saving && setModal(null)}>
+        <Portal>
+          <div className="sheet-backdrop" onClick={() => !saving && setModal(null)}>
           <div className="card admin-modal p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-ink">{modal.id ? "Edit Produk" : "Tambah Produk"}</h3>
@@ -552,6 +554,7 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
             </div>
           </div>
         </div>
+        </Portal>
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useState, type ReactNode } from "react";
 import { AlertTriangle, HelpCircle } from "lucide-react";
+import Portal from "./Portal";
 
 export type ConfirmOptions = {
   title: string;
@@ -36,6 +37,7 @@ export function useConfirm() {
 
   const tone = opts?.tone ?? "pink";
   const element: ReactNode = opts ? (
+    <Portal>
     <div
       className="sheet-backdrop z-[70] grid place-items-center p-4"
       onClick={() => close(false)}
@@ -79,6 +81,7 @@ export function useConfirm() {
         </div>
       </div>
     </div>
+    </Portal>
   ) : null;
 
   return [element, ask] as const;

@@ -6,6 +6,7 @@ import type { AdminOrder } from "./types";
 import { ORDER_STATUS_STYLE } from "./types";
 import Pagination from "./Pagination";
 import { useConfirm } from "./useConfirm";
+import Portal from "./Portal";
 
 const FILTERS = ["ALL", "PENDING", "WAITING_VERIFICATION", "PAID", "REJECTED", "EXPIRED"];
 const PER_PAGE = 10;
@@ -286,7 +287,8 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
 
       {/* Proof lightbox */}
       {proofUrl && (
-        <div className="sheet-backdrop grid place-items-center p-4" onClick={() => setProofUrl(null)}>
+        <Portal>
+          <div className="sheet-backdrop grid place-items-center p-4" onClick={() => setProofUrl(null)}>
           <div className="relative max-h-[88dvh] max-w-2xl" onClick={(e) => e.stopPropagation()}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={proofUrl} alt="Bukti pembayaran" className="max-h-[80dvh] rounded-2xl border border-line bg-white object-contain" />
@@ -299,11 +301,13 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
             </button>
           </div>
         </div>
+        </Portal>
       )}
 
       {/* Reject modal */}
       {rejectTarget && (
-        <div className="sheet-backdrop grid place-items-center p-4" onClick={() => setRejectTarget(null)}>
+        <Portal>
+          <div className="sheet-backdrop grid place-items-center p-4" onClick={() => setRejectTarget(null)}>
           <div className="card w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-base font-extrabold text-ink">Tolak Pesanan {rejectTarget.invoice_code}</h3>
             <p className="mt-1 text-xs text-muted">Tulis alasan penolakan agar pembeli tahu apa yang harus diperbaiki.</p>
@@ -326,6 +330,7 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
             </div>
           </div>
         </div>
+        </Portal>
       )}
     </div>
   );
