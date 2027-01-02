@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Check, ImageIcon, Search, X } from "lucide-react";
+import { Check, ImageIcon, Search, Trash2, X } from "lucide-react";
 import { rupiah, formatDate, STATUS_LABEL } from "@/lib/format";
 import type { AdminOrder } from "./types";
 import { ORDER_STATUS_STYLE } from "./types";
@@ -64,6 +64,32 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
       } else {
         setMessage(`Berhasil ACC ${o.invoice_code}. ${json.codes?.length ?? 0} kode terkirim.`);
       }
+      await load();
+    } catch {
+      setMessage("Koneksi bermasalah.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const remove = async (o: AdminOrder) => {
+    if (busyId) return;
+    if (
+      !window.confirm(
+        `Hapus pesanan ${o.invoice_code}? Kode yang tertaut dikembalikan ke stok dan pesanan hilang permanen.`,
+      )
+    )
+      return;
+    setBusyId(o.id);
+    setMessage("");
+    try {
+      const res = await fetch(`/api/cyyrell/orders/${o.id}`, { method: "DELETE" });
+      const json = await res.json();
+      setMessage(
+        json.ok
+          ? `Pesanan ${o.invoice_code} dihapus. Kode dikembalikan ke stok.`
+          : `Gagal menghapus ${o.invoice_code}.`,
+      );
       await load();
     } catch {
       setMessage("Koneksi bermasalah.");
@@ -191,27 +217,38 @@ export default function OrdersTab({ refreshKey }: { refreshKey: number }) {
                   >
                     Lihat Invoice
                   </a>
-                  {actionable && (
-                    <div className="ml-auto flex gap-2">
-                      <button
-                        onClick={() => approve(o)}
-                        disabled={busyId === o.id}
-                        className="btn-pink flex items-center gap-1 px-4 py-1.5 text-[11px]"
-                      >
-                        <Check size={13} /> {busyId === o.id ? "Memproses..." : "ACC"}
-                      </button>
-                      <button
-                        onClick={() => {
-                          setRejectTarget(o);
-                          setRejectNote("");
-                        }}
-                        disabled={busyId === o.id}
-                        className="rounded-full border border-[#e68bbe] bg-[#ffe9ef] px-4 py-1.5 text-[11px] font-bold text-[#8a2545] transition hover:bg-[#ffd6e2]"
-                      >
-                        Tolak
-                      </button>
-                    </div>
-                  )}
+                  <div className="ml-auto flex items-center gap-2">
+                    {actionable && (
+                      <>
+                        <button
+                          onClick={() => approve(o)}
+                          disabled={busyId === o.id}
+                          className="btn-pink flex items-center gap-1 px-4 py-1.5 text-[11px]"
+                        >
+                          <Check size={13} /> {busyId === o.id ? "Memproses..." : "ACC"}
+                        </button>
+                        <button
+                          onClick={() => {
+                            setRejectTarget(o);
+                            setRejectNote("");
+                          }}
+                          disabled={busyId === o.id}
+                          className="rounded-full border border-[#e68bbe] bg-[#ffe9ef] px-4 py-1.5 text-[11px] font-bold text-[#8a2545] transition hover:bg-[#ffd6e2]"
+                        >
+                          Tolak
+                        </button>
+                      </>
+                    )}
+                    <button
+                      onClick={() => remove(o)}
+                      disabled={busyId === o.id}
+                      title="Hapus pesanan"
+                      aria-label={`Hapus pesanan ${o.invoice_code}`}
+                      className="grid h-8 w-8 place-items-center rounded-full border border-line bg-surface-soft text-muted transition hover:border-[#e68bbe] hover:text-[#8a2545]"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
                 </div>
               </div>
             );

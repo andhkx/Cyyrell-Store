@@ -178,7 +178,7 @@ export default function HomePage() {
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const res = await fetch("/api/products", { cache: "no-store" });
+      const res = await fetch("/api/products");
       const json = await res.json();
       if (json.ok) {
         setCategories(json.categories ?? []);
@@ -211,7 +211,7 @@ export default function HomePage() {
       .subscribe();
     const poll = setInterval(() => {
       if (document.visibilityState === "visible") load(true);
-    }, 30000);
+    }, 45000);
     return () => {
       clearInterval(poll);
       sb.removeChannel(ch);
@@ -681,59 +681,6 @@ export default function HomePage() {
             ))}
           </div>
         )}
-      </section>
-
-      {/* Info & FAQ untuk SEO */}
-      <section className="reveal mt-10 rounded-3xl border border-line bg-surface/85 p-5 sm:p-6">
-        <h2 className="text-base font-extrabold text-ink sm:text-lg">
-          Kode Redeem Jester Project, Role & Global Sender
-        </h2>
-        <p className="mt-1.5 text-xs leading-6 text-muted sm:text-sm">
-          Cyyrell Store menjual kode aktivasi Jester Project untuk Role Premium, Reseller, Co Admin, Admin, Super Admin,
-          dan Global Sender. Cocok buat kamu yang mencari kode Jester, kode redeem Jester, Role Jester Project,
-          hingga layanan terkait Jester Project dan APK Bug WA dengan proses jelas dan verifikasi admin.
-        </p>
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-          {[
-            {
-              q: "Apa itu kode redeem Jester Project?",
-              a: "Kode aktivasi untuk membuka Role Premium, Reseller, Co Admin, Admin, Super Admin, atau Global Sender di Jester Project.",
-            },
-            {
-              q: "Bagaimana cara beli kode Jester?",
-              a: `Pilih produk, isi email, buat invoice, lalu bayar via ${payLabel}. Kode tampil otomatis setelah admin ACC.`,
-            },
-            {
-              q: "Apakah pembayaran aman?",
-              a: "Pembayaran diverifikasi manual oleh admin dan kode hanya dikirim ke invoice pembeli setelah lunas.",
-            },
-            {
-              q: "Global Sender tersedia berapa hari?",
-              a: "Pilih durasi 1, 3, 5, 7, 10, 14, atau 21 hari sesuai stok yang tersedia.",
-            },
-          ].map((f) => (
-            <div key={f.q} className="rounded-2xl border border-line bg-surface-soft px-3.5 py-3">
-              <p className="text-xs font-extrabold text-ink">{f.q}</p>
-              <p className="mt-1 text-[11px] leading-5 text-muted">{f.a}</p>
-            </div>
-          ))}
-        </div>
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {[
-            "Jester",
-            "Jester Project",
-            "Kode Jester",
-            "Kode Redeem Jester",
-            "APK Bug",
-            "APK Bug WA",
-            "Role Jester",
-            "Global Sender",
-          ].map((k) => (
-            <span key={k} className="rounded-full border border-line bg-surface-soft px-2.5 py-1 text-[10px] font-semibold text-muted">
-              {k}
-            </span>
-          ))}
-        </div>
       </section>
 
       {/* Footer */}

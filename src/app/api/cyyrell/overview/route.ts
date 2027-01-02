@@ -22,7 +22,7 @@ export async function GET() {
         .from("orders")
         .select("id,invoice_code,product_id,buyer_email,qty,total_amount,status,created_at")
         .order("created_at", { ascending: false })
-        .limit(5),
+        .limit(10),
     ]);
 
     const counts: Record<string, number> = {};

@@ -3,7 +3,20 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+type EdgeCaches = { default?: Cache };
+
+export async function GET(req: Request) {
+  const edgeCache = (globalThis as unknown as { caches?: EdgeCaches }).caches?.default;
+  const cacheKey = new Request(new URL("/api/products", req.url).toString(), { method: "GET" });
+  if (edgeCache) {
+    try {
+      const hit = await edgeCache.match(cacheKey);
+      if (hit) return hit;
+    } catch {
+      // lanjut ke database
+    }
+  }
+
   try {
     const db = supabaseAdmin();
     await db.rpc("release_expired_order_codes");
@@ -31,12 +44,24 @@ export async function GET() {
     const settingsMap: Record<string, string> = {};
     for (const s of settings.data ?? []) settingsMap[s.key] = s.value;
 
-    return NextResponse.json({
-      ok: true,
-      categories: cats.data ?? [],
-      products: (prods.data ?? []).map((p) => ({ ...p, stock: stock[p.id] ?? 0 })),
-      settings: settingsMap,
-    });
+    const res = NextResponse.json(
+      {
+        ok: true,
+        categories: cats.data ?? [],
+        products: (prods.data ?? []).map((p) => ({ ...p, stock: stock[p.id] ?? 0 })),
+        settings: settingsMap,
+      },
+      { headers: { "Cache-Control": "public, max-age=10, stale-while-revalidate=60" } },
+    );
+
+    if (edgeCache) {
+      try {
+        await edgeCache.put(cacheKey, res.clone());
+      } catch {
+        // cache best-effort
+      }
+    }
+    return res;
   } catch (e) {
     console.error("GET /api/products", e);
     return NextResponse.json({ ok: false, error: "SERVER_ERROR" }, { status: 500 });

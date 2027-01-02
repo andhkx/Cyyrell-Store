@@ -25,13 +25,17 @@ import {
   setChimeMuted,
 } from "@/lib/notify";
 import type { AdminTab } from "@/components/admin/types";
+import dynamic from "next/dynamic";
 import InstallAppButton from "@/components/InstallAppButton";
-import OverviewTab from "@/components/admin/OverviewTab";
-import OrdersTab from "@/components/admin/OrdersTab";
-import ProductsTab from "@/components/admin/ProductsTab";
-import CodesTab from "@/components/admin/CodesTab";
-import ChatsTab from "@/components/admin/ChatsTab";
-import SettingsTab from "@/components/admin/SettingsTab";
+
+const tabLoading = () => <div className="skeleton h-48 rounded-3xl" />;
+// Tab admin dipisah per-chunk, baru diunduh saat dibuka.
+const OverviewTab = dynamic(() => import("@/components/admin/OverviewTab"), { ssr: false, loading: tabLoading });
+const OrdersTab = dynamic(() => import("@/components/admin/OrdersTab"), { ssr: false, loading: tabLoading });
+const ProductsTab = dynamic(() => import("@/components/admin/ProductsTab"), { ssr: false, loading: tabLoading });
+const CodesTab = dynamic(() => import("@/components/admin/CodesTab"), { ssr: false, loading: tabLoading });
+const ChatsTab = dynamic(() => import("@/components/admin/ChatsTab"), { ssr: false, loading: tabLoading });
+const SettingsTab = dynamic(() => import("@/components/admin/SettingsTab"), { ssr: false, loading: tabLoading });
 
 const TABS: Array<{ id: AdminTab; label: string; icon: React.ReactNode }> = [
   { id: "overview", label: "Ringkasan", icon: <LayoutDashboard size={15} /> },

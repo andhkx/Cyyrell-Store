@@ -2,9 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { SITE_KEYWORDS, SITE_URL } from "@/lib/site";
 import "./globals.css";
-import PetalsBackground from "@/components/PetalsBackground";
-import NotificationPrompt from "@/components/NotificationPrompt";
-import LiveChatWrapper from "@/components/LiveChatWrapper";
+import SiteOverlays from "@/components/SiteOverlays";
 
 const sans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -73,10 +71,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="id" className={sans.variable}>
       <body>
-        <PetalsBackground />
         {children}
-        <NotificationPrompt />
-        <LiveChatWrapper />
+        <SiteOverlays />
       </body>
     </html>
   );

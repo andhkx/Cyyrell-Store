@@ -17,13 +17,13 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html,
-body {
+html {
   background: var(--bg-main);
-  color: var(--text-main);
 }
 
 body {
+  background: linear-gradient(180deg, #fde4f2 0%, #fff6fb 45%, #fde4f2 100%);
+  color: var(--text-main);
   font-family: var(--font-sans), system-ui, sans-serif;
   min-height: 100dvh;
   overflow-x: hidden;
@@ -139,25 +139,6 @@ body {
   }
 }
 
-/* ---------- petals ---------- */
-.petal {
-  position: absolute;
-  top: -6vh;
-  border-radius: 60% 10% 60% 10%;
-  background: linear-gradient(135deg, #f9c4e1, #e68bbe);
-  opacity: 0.3;
-  animation: petal-fall linear infinite;
-  pointer-events: none;
-}
-@keyframes petal-fall {
-  0% {
-    transform: translate3d(0, -10vh, 0) rotate(0deg);
-  }
-  100% {
-    transform: translate3d(var(--drift, 40px), 110vh, 0) rotate(540deg);
-  }
-}
-
 /* ---------- heart outline loader ---------- */
 .heart-loader path {
   stroke-dasharray: 320;
@@ -251,26 +232,6 @@ input[type="number"]::-webkit-inner-spin-button {
   margin: 0;
 }
 
-/* ---------- ambient blobs ---------- */
-.ambient-blob {
-  position: absolute;
-  border-radius: 999px;
-  filter: blur(46px);
-  opacity: 0.55;
-  animation: blob-drift 14s ease-in-out infinite alternate;
-}
-@keyframes blob-drift {
-  0% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(22px, -18px, 0) scale(1.08);
-  }
-  100% {
-    transform: translate3d(-18px, 14px, 0) scale(0.96);
-  }
-}
-
 /* ---------- swipe row: 1 kartu di tengah, yang lain mengecil ---------- */
 .swipe-row {
   --card-w: min(72vw, 320px);
@@ -326,89 +287,18 @@ input[type="number"]::-webkit-inner-spin-button {
   }
 }
 
-/* ---------- playful motion ---------- */
-.float-soft {
-  animation: float-soft 4.5s ease-in-out infinite;
-}
-@keyframes float-soft {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
+/* ---------- light static accents ---------- */
 .pulse-glow {
-  animation: pulse-glow 2.6s ease-in-out infinite;
-}
-@keyframes pulse-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(230, 139, 190, 0.45);
-  }
-  50% {
-    box-shadow: 0 0 0 7px rgba(230, 139, 190, 0);
-  }
-}
-.card-float {
-  animation: card-bob 5.6s ease-in-out infinite;
-}
-@keyframes card-bob {
-  0%,
-  100% {
-    translate: 0 0;
-  }
-  50% {
-    translate: 0 -4px;
-  }
-}
-.shine-sweep {
-  position: relative;
-  overflow: hidden;
-}
-.shine-sweep::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.4) 45%, transparent 65%);
-  transform: translateX(-120%);
-  animation: shine-sweep 4.8s ease-in-out infinite;
-  pointer-events: none;
-}
-@keyframes shine-sweep {
-  0%,
-  55% {
-    transform: translateX(-120%);
-  }
-  100% {
-    transform: translateX(130%);
-  }
+  box-shadow: 0 0 0 4px rgba(230, 139, 190, 0.16);
 }
 .hero-gradient {
-  background: linear-gradient(120deg, #ffe9f4, #f7bfdf, #fde4f2, #f2a9d2);
-  background-size: 260% 260%;
-  animation: hero-gradient 9s ease infinite;
-}
-@keyframes hero-gradient {
-  0%,
-  100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
+  background: linear-gradient(90deg, #ffe9f4, #f7bfdf, #f2a9d2);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .marquee-track,
-  .ambient-blob,
-  .float-soft,
-  .pulse-glow,
-  .card-float,
-  .shine-sweep::after,
-  .hero-gradient,
-  .petal {
+  .heart-loader,
+  .heart-loader path {
     animation: none !important;
   }
 }
