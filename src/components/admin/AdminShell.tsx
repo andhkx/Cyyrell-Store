@@ -27,7 +27,7 @@ import {
   setChimeMuted,
 } from "@/lib/notify";
 import InstallAppButton from "@/components/InstallAppButton";
-import { APK_URL, APK_VERSION, isNewerVersion } from "@/lib/apk";
+import { APK_FILE, APK_URL, APK_VERSION, isNewerVersion } from "@/lib/apk";
 
 const AdminRefreshContext = createContext(0);
 
@@ -159,7 +159,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             {apkInstalled ? (
               <a
                 href={APK_URL}
-                download="cyyrell-admin.apk"
+                download={APK_FILE}
                 title={`Update APK v${APK_VERSION} tersedia`}
                 className="flex items-center gap-1.5 rounded-full border border-[#f4d29a] bg-[#fff0d9] px-3 py-1.5 text-[11px] font-bold text-[#8a5a00]"
               >

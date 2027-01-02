@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Copy, Download, Share2, Smartphone } from "lucide-react";
 import { SITE_URL } from "@/lib/site";
-import { APK_NOTES, APK_URL, APK_VERSION } from "@/lib/apk";
+import { APK_FILE, APK_NOTES, APK_URL, APK_VERSION } from "@/lib/apk";
 
 type AppKind = "admin" | "store";
 type OsKind = "android" | "ios" | "other";
@@ -98,7 +98,7 @@ export default function PasangPage() {
 
         <div className="mt-4 flex flex-wrap gap-2">
           {isAdmin ? (
-            <a href={apkUrl} download="cyyrell-admin.apk" className="btn-pink flex items-center gap-1.5 px-5 py-2.5 text-sm">
+            <a href={apkUrl} download={APK_FILE} className="btn-pink flex items-center gap-1.5 px-5 py-2.5 text-sm">
               <Download size={15} /> Download APK Admin v{APK_VERSION}
             </a>
           ) : null}
@@ -190,7 +190,7 @@ export default function PasangPage() {
 
 const stepsApk = [
   "Tap tombol \"Download APK Admin\" di atas.",
-  "Buka file cyyrell-admin.apk yang sudah terunduh (cek notifikasi atau folder Download).",
+  `Buka file ${APK_FILE} yang sudah terunduh (cek notifikasi atau folder Download).`,
   "Kalau diminta, izinkan \"Instal aplikasi tidak dikenal\" untuk browser/file manager.",
   "Tap Instal, lalu buka aplikasi Cyyrell Admin dan login pakai akun admin.",
 ];
