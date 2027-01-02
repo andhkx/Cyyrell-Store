@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Copy, Download, Share2, Smartphone } from "lucide-react";
 import { SITE_URL } from "@/lib/site";
+import { APK_NOTES, APK_URL, APK_VERSION } from "@/lib/apk";
 
 type AppKind = "admin" | "store";
 type OsKind = "android" | "ios" | "other";
@@ -25,7 +26,7 @@ export default function PasangPage() {
   const appName = isAdmin ? "Cyyrell Admin" : "Cyyrell Store";
   const targetPath = isAdmin ? "/cyyrell" : "/";
   const shareUrl = `${origin || SITE_URL}/pasang?app=${app}`;
-  const apkUrl = "/downloads/cyyrell-admin.apk";
+  const apkUrl = APK_URL;
 
   const copyLink = async () => {
     try {
@@ -78,19 +79,27 @@ export default function PasangPage() {
             className="h-16 w-16 rounded-2xl border border-line bg-surface object-cover"
           />
           <div className="min-w-0">
-            <p className="text-base font-extrabold text-ink">{appName}</p>
+            <p className="text-base font-extrabold text-ink">
+              {appName}
+              {isAdmin ? (
+                <span className="ml-1.5 rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-accent">
+                  v{APK_VERSION}
+                </span>
+              ) : null}
+            </p>
             <p className="text-xs leading-5 text-muted">
               {isAdmin
                 ? "Aplikasi Android resmi admin (.apk). Langsung terbuka ke panel admin Cyyrell Store."
                 : "Aplikasi web resmi (PWA). Bisa dipasang di layar utama, isinya tetap web Cyyrell."}
             </p>
+            {isAdmin ? <p className="mt-1 text-[11px] leading-5 text-muted">{APK_NOTES}</p> : null}
           </div>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
           {isAdmin ? (
             <a href={apkUrl} download="cyyrell-admin.apk" className="btn-pink flex items-center gap-1.5 px-5 py-2.5 text-sm">
-              <Download size={15} /> Download APK Admin
+              <Download size={15} /> Download APK Admin v{APK_VERSION}
             </a>
           ) : null}
           <Link

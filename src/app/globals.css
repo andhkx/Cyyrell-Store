@@ -190,6 +190,11 @@ body {
   background: rgba(74, 35, 56, 0.32);
   backdrop-filter: blur(6px);
   z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  overflow-y: auto;
 }
 .sheet-panel {
   position: fixed;
@@ -216,6 +221,18 @@ body {
     border-radius: 26px;
     transform: translate(-50%, -50%);
   }
+}
+
+/* Dialog admin: selalu di tengah layar, tidak ikut scroll halaman. */
+.admin-modal {
+  width: 100%;
+  max-width: 34rem;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  border-radius: 26px;
+}
+.admin-modal.field {
+  border-radius: 16px;
 }
 
 .no-scrollbar::-webkit-scrollbar {

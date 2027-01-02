@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, RefreshCw, ShieldCheck } from "lucide-react";
 import HeartOutlineLoader from "@/components/HeartOutlineLoader";
+import { APK_URL, APK_VERSION, isNewerVersion } from "@/lib/apk";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -12,6 +13,17 @@ export default function AdminLoginPage() {
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [installedApk, setInstalledApk] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Deteksi APK yang lebih lama dari versi terbaru lewat user-agent WebView.
+    try {
+      const m = navigator.userAgent.match(/CyyrellAdminApp\/([0-9.]+)/);
+      if (m && isNewerVersion(APK_VERSION, m[1])) setInstalledApk(m[1]);
+    } catch {
+      // abaikan
+    }
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,6 +127,19 @@ export default function AdminLoginPage() {
             {loading ? "Memeriksa..." : "Masuk ke Panel Admin"}
           </button>
         </form>
+
+        {installedApk ? (
+          <a
+            href={APK_URL}
+            download="cyyrell-admin.apk"
+            className="mt-4 flex items-center gap-2.5 rounded-2xl border border-[#f4d29a] bg-[#fff0d9] px-3.5 py-2.5 text-[11px] font-bold text-[#8a5a00]"
+          >
+            <RefreshCw size={14} className="shrink-0" />
+            <span>
+              Update APK tersedia (v{APK_VERSION}). Kamu pakai v{installedApk}. Ketuk untuk download.
+            </span>
+          </a>
+        ) : null}
 
         <p className="mt-4 text-center text-[11px] text-muted">
           Halaman ini khusus admin. Pembeli tidak perlu login.

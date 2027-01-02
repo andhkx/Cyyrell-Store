@@ -35,6 +35,7 @@ export async function GET(req: Request) {
     const productId = url.searchParams.get("product_id") ?? "";
     const status = (url.searchParams.get("status") ?? "").toUpperCase();
     const q = (url.searchParams.get("q") ?? "").replace(/[%_]/g, "").trim().slice(0, 80);
+    const sort = url.searchParams.get("sort") === "latest" ? "latest" : "soonest";
     const page = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
 
     const db = supabaseAdmin();
@@ -90,7 +91,7 @@ export async function GET(req: Request) {
         .from("product_codes")
         .select("id,product_id,code,status,created_at,sold_at,expires_at", { count: "exact" })
         .in("product_id", targetIds)
-        .order("expires_at", { ascending: true })
+        .order("expires_at", { ascending: sort !== "latest" })
         .order("created_at", { ascending: false });
       if (status === "EXPIRED") {
         query = query.eq("status", "AVAILABLE").lte("expires_at", nowIso);

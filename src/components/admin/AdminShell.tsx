@@ -13,6 +13,7 @@ import {
   Package,
   Settings as SettingsIcon,
   Volume2,
+  RefreshCw,
   VolumeX,
 } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -26,6 +27,7 @@ import {
   setChimeMuted,
 } from "@/lib/notify";
 import InstallAppButton from "@/components/InstallAppButton";
+import { APK_URL, APK_VERSION, isNewerVersion } from "@/lib/apk";
 
 const AdminRefreshContext = createContext(0);
 
@@ -49,6 +51,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [refreshKey, setRefreshKey] = useState(0);
   const [muted, setMuted] = useState(false);
   const [notifPerm, setNotifPerm] = useState<string>("default");
+  const [apkInstalled, setApkInstalled] = useState<string | null>(null);
 
   useEffect(() => {
     setMuted(isChimeMuted());
@@ -56,6 +59,16 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const onMute = () => setMuted(isChimeMuted());
     window.addEventListener("cyy-chime-muted", onMute);
     return () => window.removeEventListener("cyy-chime-muted", onMute);
+  }, []);
+
+  // Cek versi APK yang terpasang (lewat UA WebView) vs versi terbaru.
+  useEffect(() => {
+    try {
+      const m = navigator.userAgent.match(/CyyrellAdminApp\/([0-9.]+)/);
+      if (m && isNewerVersion(APK_VERSION, m[1])) setApkInstalled(m[1]);
+    } catch {
+      // abaikan
+    }
   }, []);
 
   // Realtime admin events + polling fallback
@@ -139,6 +152,16 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {apkInstalled ? (
+              <a
+                href={APK_URL}
+                download="cyyrell-admin.apk"
+                title={`Update APK v${APK_VERSION} tersedia`}
+                className="flex items-center gap-1.5 rounded-full border border-[#f4d29a] bg-[#fff0d9] px-3 py-1.5 text-[11px] font-bold text-[#8a5a00]"
+              >
+                <RefreshCw size={13} /> Update APK
+              </a>
+            ) : null}
             <InstallAppButton compact app="admin" />
             <button
               onClick={toggleNotif}

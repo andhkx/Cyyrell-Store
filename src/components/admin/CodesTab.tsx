@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Clock, KeyRound, Search, Trash2, Upload, X } from "lucide-react";
+import { Check, Clock, Copy, KeyRound, RotateCcw, Search, Trash2, Upload, X } from "lucide-react";
 import { formatDate } from "@/lib/format";
 import {
   gsDays,
@@ -38,6 +38,18 @@ const STATUS_LABEL: Record<string, string> = {
   EXPIRED: "Kedaluwarsa",
 };
 const STATUS_FILTERS = ["ALL", "AVAILABLE", "RESERVED", "SOLD", "EXPIRED"] as const;
+const EXPIRY_SORTS = [
+  { id: "soonest", label: "Bentar Lagi Kedaluwarsa" },
+  { id: "latest", label: "Paling Lama Kedaluwarsa" },
+] as const;
+type ExpirySort = (typeof EXPIRY_SORTS)[number]["id"];
+
+const filterChip = (active: boolean) =>
+  `rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
+    active
+      ? "border-accent bg-accent text-white shadow-pink"
+      : "border-line bg-surface-soft text-muted hover:border-accent/60 hover:text-ink"
+  }`;
 
 function parseLines(text: string): string[] {
   const out: string[] = [];
@@ -78,6 +90,7 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
   const [gsDaysSel, setGsDaysSel] = useState<number | null>(null);
   const [roleProductId, setRoleProductId] = useState("");
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>("ALL");
+  const [expirySort, setExpirySort] = useState<ExpirySort>("soonest");
   const [searchInput, setSearchInput] = useState("");
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(true);
@@ -86,6 +99,7 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
   const [message, setMessage] = useState("");
   const [messageError, setMessageError] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const gsProducts = useMemo(
     () =>
@@ -98,11 +112,11 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
   );
   const roleProducts = useMemo(() => products.filter((p) => !isGsProduct(p)), [products]);
 
-  const effectiveGsDays =
-    gsDaysSel ??
+  const defaultGsDays =
     gsProducts.find((p) => (summary[p.id]?.AVAILABLE ?? 0) > 0)?.days ??
     gsProducts[0]?.days ??
     null;
+  const effectiveGsDays = gsDaysSel ?? defaultGsDays;
   const selectedGsProduct = gsProducts.find((p) => p.days === effectiveGsDays) ?? null;
   const gsProductId = category === "gs" ? selectedGsProduct?.id ?? "" : "";
   const productIdFilter = category === "gs" ? gsProductId : roleProductId;
@@ -121,6 +135,7 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
         const params = new URLSearchParams({ category, page: String(page) });
         if (productIdFilter) params.set("product_id", productIdFilter);
         if (statusFilter !== "ALL") params.set("status", statusFilter);
+        params.set("sort", expirySort);
         if (q) params.set("q", q);
         const res = await fetch(`/api/cyyrell/codes?${params.toString()}`, { cache: "no-store" });
         const json = await res.json();
@@ -139,7 +154,7 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
     return () => {
       cancelled = true;
     };
-  }, [category, productIdFilter, statusFilter, q, page, refreshKey, reloadTick]);
+  }, [category, productIdFilter, statusFilter, expirySort, q, page, refreshKey, reloadTick]);
 
   useEffect(() => {
     const pages = Math.max(1, Math.ceil(total / 10));
@@ -172,10 +187,58 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
     setCategory(next);
     setPage(1);
     setMessage("");
-    if (next === "gs" && gsDaysSel === null) {
-      const first =
-        gsProducts.find((p) => (summary[p.id]?.AVAILABLE ?? 0) > 0) ?? gsProducts[0] ?? null;
-      if (first) setGsDaysSel(first.days);
+    setSearchInput("");
+    setQ("");
+    setStatusFilter("ALL");
+    setExpirySort("soonest");
+    if (next === "gs" && gsDaysSel === null && defaultGsDays !== null) {
+      setGsDaysSel(defaultGsDays);
+    }
+  };
+
+  const hasActiveFilters =
+    q !== "" ||
+    searchInput.trim() !== "" ||
+    statusFilter !== "ALL" ||
+    expirySort !== "soonest" ||
+    (category === "role" ? roleProductId !== "" : effectiveGsDays !== defaultGsDays);
+
+  const resetFilters = () => {
+    setSearchInput("");
+    setQ("");
+    setStatusFilter("ALL");
+    setExpirySort("soonest");
+    setRoleProductId("");
+    setGsDaysSel(null);
+    setPage(1);
+  };
+
+  const copyCode = async (code: string, id: string) => {
+    try {
+      let ok = false;
+      if (navigator.clipboard?.writeText) {
+        ok = await navigator.clipboard
+          .writeText(code)
+          .then(() => true)
+          .catch(() => false);
+      }
+      if (!ok) {
+        const ta = document.createElement("textarea");
+        ta.value = code;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      if (ok) {
+        setCopiedId(id);
+        setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
+      }
+    } catch {
+      // clipboard tidak tersedia
     }
   };
 
@@ -308,80 +371,6 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
             Kedaluwarsa {scopeSummary.EXPIRED}
           </span>
         </div>
-
-        <div className="mt-4 border-t border-line pt-3">
-          <p className="text-[11px] font-bold text-ink">
-            {category === "gs" ? "Filter Durasi Global Sender" : "Filter Produk Role"}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {category === "role" ? (
-              <>
-                <button
-                  onClick={() => {
-                    setRoleProductId("");
-                    setPage(1);
-                  }}
-                  className={`rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
-                    roleProductId === ""
-                      ? "border-accent bg-accent text-white"
-                      : "border-line bg-surface-soft text-muted hover:text-ink"
-                  }`}
-                >
-                  Semua
-                </button>
-                {roleProducts.map((p) => {
-                  const active = roleProductId === p.id;
-                  const avail = summary[p.id]?.AVAILABLE ?? 0;
-                  return (
-                    <button
-                      key={p.id}
-                      onClick={() => {
-                        setRoleProductId(p.id);
-                        setPage(1);
-                      }}
-                      className={`rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
-                        active
-                          ? "border-accent bg-accent text-white"
-                          : "border-line bg-surface-soft text-muted hover:text-ink"
-                      }`}
-                    >
-                      {p.name}
-                      <span className={`ml-1 text-[10px] font-semibold ${active ? "text-white/80" : "text-muted/80"}`}>
-                        · {avail}
-                      </span>
-                    </button>
-                  );
-                })}
-              </>
-            ) : gsProducts.length === 0 ? (
-              <span className="text-[11px] text-muted">Belum ada produk Global Sender.</span>
-            ) : (
-              gsProducts.map((p) => {
-                const active = p.days === effectiveGsDays;
-                const avail = summary[p.id]?.AVAILABLE ?? 0;
-                return (
-                  <button
-                    key={p.id}
-                    onClick={() => {
-                      setGsDaysSel(p.days);
-                      setPage(1);
-                    }}
-                    className={`rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
-                      active
-                        ? "border-accent bg-accent text-white"
-                        : "border-line bg-surface-soft text-muted hover:text-ink"
-                    }`}
-                  >
-                    {gsLabel(p.days)}
-                    <span className={`ml-1 text-[10px] font-semibold ${active ? "text-white/80" : "text-muted/80"}`}>
-                      · {avail}
-                    </span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
       </div>
 
       <div className="card p-4 sm:p-5">
@@ -455,10 +444,10 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
             setQ(searchInput.trim());
             setPage(1);
           }}
-          className="mt-3 flex gap-2"
+          className="mt-3 flex items-center gap-2"
         >
           <div className="relative min-w-0 flex-1">
-            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <Search size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
             <input
               value={searchInput}
               onChange={(e) => {
@@ -469,46 +458,101 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
                 }
               }}
               placeholder="Cari kode spesifik..."
-              className="field !py-2 pl-9 text-xs"
+              className="field h-10 !py-0 !pl-10 text-xs"
               aria-label="Cari kode"
             />
           </div>
-          {searchInput ? (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchInput("");
-                setQ("");
-                setPage(1);
-              }}
-              aria-label="Bersihkan pencarian"
-              className="btn-soft grid h-9 w-9 shrink-0 place-items-center !p-0"
-            >
-              <X size={14} />
-            </button>
-          ) : null}
-          <button type="submit" className="btn-pink shrink-0 px-4 py-2 text-xs">
+          <button type="submit" className="btn-pink h-10 shrink-0 px-5 text-xs">
             Cari
           </button>
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="btn-soft flex h-10 shrink-0 items-center gap-1.5 px-4 text-xs"
+            >
+              <RotateCcw size={13} /> Reset
+            </button>
+          ) : null}
         </form>
 
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {STATUS_FILTERS.map((f) => (
-            <button
-              key={f}
-              onClick={() => {
-                setStatusFilter(f);
-                setPage(1);
-              }}
-              className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
-                statusFilter === f
-                  ? "bg-accent text-white"
-                  : "border border-line bg-surface-soft text-muted hover:text-ink"
-              }`}
-            >
-              {f === "ALL" ? "Semua" : STATUS_LABEL[f]}
-            </button>
-          ))}
+        {category === "gs" && gsProducts.length > 0 ? (
+          <div className="mt-3">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Durasi Global Sender</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {gsProducts.map((p) => {
+                const active = p.days === effectiveGsDays;
+                const avail = summary[p.id]?.AVAILABLE ?? 0;
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => {
+                      setGsDaysSel(p.days);
+                      setPage(1);
+                    }}
+                    className={filterChip(active)}
+                  >
+                    {gsLabel(p.days)}
+                    <span className={`ml-1 text-[10px] font-semibold ${active ? "text-white/80" : "text-muted/80"}`}>
+                      · {avail}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {category === "role" ? (
+          <div className="mt-3">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Filter produk role</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <button
+                onClick={() => { setRoleProductId(""); setPage(1); }}
+                className={filterChip(roleProductId === "")}
+              >
+                Semua
+              </button>
+              {roleProducts.map((p) => {
+                const active = roleProductId === p.id;
+                const avail = summary[p.id]?.AVAILABLE ?? 0;
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => { setRoleProductId(p.id); setPage(1); }}
+                    className={filterChip(active)}
+                  >
+                    {p.name}
+                    <span className={`ml-1 text-[10px] font-semibold ${active ? "text-white/80" : "text-muted/80"}`}>
+                      · {avail}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="mt-3">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Status kode</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {STATUS_FILTERS.map((f) => (
+              <button key={f} onClick={() => { setStatusFilter(f); setPage(1); }} className={filterChip(statusFilter === f)}>
+                {f === "ALL" ? "Semua" : STATUS_LABEL[f]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-3">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Urutkan kedaluwarsa</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {EXPIRY_SORTS.map((o) => (
+              <button key={o.id} onClick={() => { setExpirySort(o.id); setPage(1); }} className={filterChip(expirySort === o.id)}>
+                {o.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {loading && codes.length === 0 ? (
@@ -525,6 +569,7 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
           <div className="mt-3 space-y-2">
             {codes.map((c) => {
               const cd = expiryCountdown(c.expires_at);
+              const copied = copiedId === c.id;
               return (
                 <div
                   key={c.id}
@@ -540,9 +585,21 @@ export default function CodesTab({ refreshKey }: { refreshKey: number }) {
                       >
                         {STATUS_LABEL[c.status] ?? c.status}
                       </span>
+                      <button
+                        onClick={() => copyCode(c.code, c.id)}
+                        aria-label={`Salin kode ${c.code}`}
+                        title={copied ? "Tersalin!" : "Salin kode"}
+                        className={`ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-full border transition ${
+                          copied
+                            ? "border-[#a8e2bd] bg-[#dff7e6] text-[#146c37]"
+                            : "border-line bg-surface-soft text-muted hover:border-accent/60 hover:text-ink"
+                        }`}
+                      >
+                        {copied ? <Check size={13} /> : <Copy size={13} />}
+                      </button>
                     </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted">
-                      <span className="font-semibold text-ink">{c.product_name}</span>
+                    <p className="mt-1.5 text-[11px] font-semibold text-ink">{c.product_name}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted">
                       <span className="inline-flex items-center gap-1">
                         <Clock size={11} /> Kedaluwarsa {formatDate(c.expires_at)}
                       </span>

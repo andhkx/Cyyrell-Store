@@ -1,5 +1,5 @@
 export const ADMIN_COOKIE = "cyy_admin";
-export const ADMIN_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
+export const ADMIN_TTL_MS = 1000 * 60 * 60 * 24 * 365 * 50; // sesi admin permanen (50 tahun)
 
 const enc = new TextEncoder();
 

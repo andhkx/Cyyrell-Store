@@ -274,53 +274,92 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
       ) : null}
 
       {loading && products.length === 0 ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="skeleton h-40 rounded-3xl" />
+        <div className="card space-y-2 p-4">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="skeleton h-16 rounded-2xl" />
           ))}
         </div>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {visibleProducts.map((p) => {
-              const gs = isGsProduct({ slug: p.slug, category_name: p.category_name });
-              return (
-                <div key={p.id} className={`card p-3 ${p.is_active ? "" : "opacity-70"}`}>
-                  <div className="flex gap-3">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={p.badge_image || "/assets/icon-192.png"}
-                      alt={p.name}
-                      className="h-16 w-16 shrink-0 rounded-xl border border-line bg-surface object-contain p-1"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-extrabold text-ink">{p.name}</p>
-                      <p className="text-[11px] text-muted">{p.category_name ?? "-"} · urutan {p.sort_order}</p>
-                      <p className="mt-0.5 text-sm font-extrabold text-accent">{rupiah(p.price)}</p>
-                      <p className="text-[11px] text-muted">
-                        Stok: <span className="font-bold text-ink">{p.stock}</span> · {p.is_active ? "Aktif" : "Nonaktif"}
-                      </p>
-                      <p className="truncate text-[10px] text-muted">
-                        Prefix kode: <span className="font-bold text-ink">{gs ? "GLOBAL" : codePrefix({ slug: p.slug })}</span>
-                        {gs ? " (durasi dari nama/slug)" : ""}
-                      </p>
+          <div className="card overflow-hidden">
+            <div className="hidden grid-cols-[minmax(0,2.4fr)_1fr_0.8fr_0.9fr_1.3fr] items-center gap-3 border-b border-line px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-muted md:grid">
+              <span>Produk</span>
+              <span>Kategori</span>
+              <span>Harga</span>
+              <span>Stok</span>
+              <span className="text-right">Aksi</span>
+            </div>
+            <div className="divide-y divide-line">
+              {visibleProducts.map((p) => {
+                const gs = isGsProduct({ slug: p.slug, category_name: p.category_name });
+                return (
+                  <div
+                    key={p.id}
+                    className={`grid gap-3 px-4 py-3.5 transition hover:bg-surface md:grid-cols-[minmax(0,2.4fr)_1fr_0.8fr_0.9fr_1.3fr] md:items-center ${
+                      p.is_active ? "" : "opacity-70"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={p.badge_image || "/assets/icon-192.png"}
+                        alt={p.name}
+                        className="h-14 w-14 shrink-0 rounded-2xl border border-line bg-surface object-contain p-1"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-sm font-extrabold text-ink">{p.name}</p>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            p.is_active ? "bg-[#dff7e6] text-[#146c37]" : "bg-[#eee6ec] text-[#6d5262]"
+                          }`}>
+                            {p.is_active ? "Aktif" : "Nonaktif"}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-[11px] text-muted">
+                          {p.category_name ?? "-"} · urutan {p.sort_order} · prefix{" "}
+                          <span className="font-bold text-ink">{gs ? "GLOBAL" : codePrefix({ slug: p.slug })}</span>
+                        </p>
+                        {p.note ? <p className="mt-1 line-clamp-1 text-[11px] text-muted">{p.note}</p> : null}
+                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] md:hidden">
+                          <span className="font-extrabold text-accent">{rupiah(p.price)}</span>
+                          <span className="text-muted">
+                            Stok <span className="font-bold text-ink">{p.stock}</span>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <span className="hidden text-[11px] font-semibold text-muted md:block">{p.category_name ?? "-"}</span>
+                    <span className="hidden text-sm font-extrabold text-accent md:block">{rupiah(p.price)}</span>
+                    <span className="hidden md:block">
+                      <span
+                        className={`inline-flex min-w-9 justify-center rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
+                          p.stock === 0
+                            ? "bg-[#ffe3ea] text-[#8a2545]"
+                            : p.stock <= 2
+                              ? "bg-[#fff0d9] text-[#8a5a00]"
+                              : "bg-[#dff7e6] text-[#146c37]"
+                        }`}
+                      >
+                        {p.stock}
+                      </span>
+                    </span>
+
+                    <div className="flex items-center gap-2 md:justify-end">
+                      <button onClick={() => openEdit(p)} className="btn-soft flex flex-1 items-center justify-center gap-1.5 py-2 text-[11px] md:flex-none md:px-3.5">
+                        <Pencil size={12} /> Edit
+                      </button>
+                      <button
+                        onClick={() => deleteProduct(p)}
+                        className="flex items-center justify-center gap-1 rounded-full border border-[#f0a9bd] bg-[#ffe9ef] px-3 py-2 text-[11px] font-bold text-[#8a2545] transition hover:bg-[#ffd6e2]"
+                      >
+                        <Trash2 size={12} /> Hapus
+                      </button>
                     </div>
                   </div>
-                  {p.note ? <p className="mt-2 line-clamp-2 rounded-xl bg-surface-soft px-2.5 py-1.5 text-[11px] text-muted">{p.note}</p> : null}
-                  <div className="mt-3 flex gap-2">
-                    <button onClick={() => openEdit(p)} className="btn-soft flex flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px]">
-                      <Pencil size={12} /> Edit
-                    </button>
-                    <button
-                      onClick={() => deleteProduct(p)}
-                      className="flex items-center justify-center gap-1 rounded-full border border-[#f0a9bd] bg-[#ffe9ef] px-3 py-1.5 text-[11px] font-bold text-[#8a2545]"
-                    >
-                      <Trash2 size={12} /> Hapus
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
           <div className="card px-4">
             <Pagination page={safePage} total={products.length} perPage={PER_PAGE} onChange={setPage} label="produk" />
@@ -388,8 +427,8 @@ export default function ProductsTab({ refreshKey }: { refreshKey: number }) {
 
       {/* Product editor modal */}
       {modal && (
-        <div className="sheet-backdrop grid place-items-center overflow-y-auto p-4" onClick={() => !saving && setModal(null)}>
-          <div className="card my-6 w-full max-w-lg p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-backdrop" onClick={() => !saving && setModal(null)}>
+          <div className="card admin-modal p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-ink">{modal.id ? "Edit Produk" : "Tambah Produk"}</h3>
               <button onClick={() => !saving && setModal(null)} aria-label="Tutup" className="text-muted hover:text-ink">

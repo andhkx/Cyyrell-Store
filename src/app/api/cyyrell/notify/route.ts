@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { APK_VERSION } from "@/lib/apk";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,7 @@ export async function GET() {
     return NextResponse.json(
       {
         ok: true,
+        apk_version: APK_VERSION,
         orders: orders.map((o) => ({
           id: o.id,
           invoice_code: o.invoice_code,
